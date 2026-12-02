@@ -11,14 +11,22 @@
 #   2. 以前端网关前缀构建 mrecord-vue（base=/app/mrecord-fnos/，
 #      VITE_API_BASE_URL=/app/mrecord-fnos/api/v2）→ 输出到 mrecord-rust/static/
 #   3. 交叉编译 x86_64 / aarch64 两个 musl 静态二进制（前端经 include_dir! 内嵌）
-#   4. 逐架构：拷对应二进制到 app/、改 manifest 的 platform 字段、fnpack 打包、
+#   4. 逐架构：拷对应二进制到 app/、改 manifest 的 platform 字段、fnpack 签名打包、
 #      改名输出、还原 manifest
 #   5. 恢复 mrecord-rust/static/ 为默认 base 构建，避免污染主分支产物
 #
+# 签名（fnpack >= 1.3.3）：
+#   飞牛开发者中心上线后，上架/安装的 fpk 需要开发者证书签名。
+#   通过 FN_CERT / FN_KEY 指定证书与私钥；未指定时退回 fnpack 本地已导入的证书
+#   （fnpack cert import -key ./developer.key -crt ./developer.crt）。
+#   本地调试可用 --nosign 跳过签名（该包不能用于上架）。
+#
 # 用法：
-#   ./scripts/build.sh              # 双架构全流程
+#   FN_CERT=/path/developer.crt FN_KEY=/path/developer.key ./scripts/build.sh
+#   ./scripts/build.sh              # 双架构全流程（用已导入的证书签名）
 #   ./scripts/build.sh x86_64       # 只出 x86 包
 #   ./scripts/build.sh --no-restore # 跳过第 5 步（保留网关版前端产物）
+#   ./scripts/build.sh --nosign     # 不签名，仅本地调试
 #
 # 兼容 macOS 自带 bash 3.2：不使用关联数组、mapfile 等 4.x+ 语法。
 # ============================================================================
@@ -45,15 +53,27 @@ export PATH
 
 ARCHS="x86_64 aarch64"
 RESTORE_FRONTEND=1
+NOSIGN=0
+
+# zig 的全局缓存默认落在 ~/.cache/zig，在沙箱 / CI / 受限 HOME 下不可写，
+# 会以 "unable to open global cache directory" 失败；统一重定向到仓库 target/ 内。
+export ZIG_GLOBAL_CACHE_DIR="${ZIG_GLOBAL_CACHE_DIR:-$RUST_DIR/target/zig-global}"
+export ZIG_LOCAL_CACHE_DIR="${ZIG_LOCAL_CACHE_DIR:-$RUST_DIR/target/zig-local}"
+mkdir -p "$ZIG_GLOBAL_CACHE_DIR" "$ZIG_LOCAL_CACHE_DIR"
+
+# 开发者证书（fnpack 1.3.3+ 签名用）：留空则使用 fnpack 本地已导入的证书
+FN_CERT="${FN_CERT:-}"
+FN_KEY="${FN_KEY:-}"
 
 # ------------------------------- 参数解析 ------------------------------------
 for arg in "$@"; do
   case "$arg" in
     --no-restore) RESTORE_FRONTEND=0 ;;
+    --nosign) NOSIGN=1 ;;
     x86_64 | aarch64) ARCHS="$arg" ;;
     *)
       echo "未知参数: $arg"
-      echo "用法: $0 [x86_64|aarch64] [--no-restore]"
+      echo "用法: $0 [x86_64|aarch64] [--no-restore] [--nosign]"
       exit 1
       ;;
   esac
@@ -107,7 +127,22 @@ fi
 
 FNPACK="${FNPACK:-fnpack}"
 if ! command -v "$FNPACK" >/dev/null 2>&1; then
-  fail "未找到 fnpack。下载对应平台版本：\n  https://developer.fnnas.com/docs/cli/fnpack/#下载\n例如 macOS Apple Silicon：\n  curl -L -o fnpack https://static2.fnnas.com/fnpack/fnpack-1.2.3-darwin-arm64\n  chmod +x fnpack && sudo mv fnpack /usr/local/bin/"
+  fail "未找到 fnpack。下载对应平台版本：\n  https://developer.fnnas.com/docs/cli/fnpack/#下载\n例如 macOS Apple Silicon：\n  curl -L -o fnpack https://static2.fnnas.com/fnpack/fnpack-1.3.3-darwin-arm64\n  chmod +x fnpack && sudo mv fnpack /usr/local/bin/"
+fi
+
+# 签名能力检查：飞牛开发者中心上线后需要开发者证书签名，该能力自 fnpack 1.3.3 起提供
+if [ "$NOSIGN" -eq 0 ] && ! "$FNPACK" build --help 2>&1 | grep -q -- '--cert'; then
+  fail "当前 fnpack 版本不支持证书签名（需要 >= 1.3.3）。\n  查看版本: \"$FNPACK\" --help | head -2\n  升级示例（macOS Apple Silicon）：\n  curl -L -o fnpack https://static2.fnnas.com/fnpack/fnpack-1.3.3-darwin-arm64\n  chmod +x fnpack && sudo mv fnpack /usr/local/bin/"
+fi
+
+# 证书/私钥成对校验：只给一个视为配置错误，避免静默打出未签名包
+if [ "$NOSIGN" -eq 0 ] && { [ -n "$FN_CERT" ] || [ -n "$FN_KEY" ]; }; then
+  [ -n "$FN_CERT" ] && [ -n "$FN_KEY" ] || fail "FN_CERT 与 FN_KEY 必须同时指定"
+  [ -f "$FN_CERT" ] || fail "开发者证书不存在: $FN_CERT"
+  [ -f "$FN_KEY" ] || fail "开发者私钥不存在: $FN_KEY"
+  log "使用开发者证书签名: $FN_CERT"
+elif [ "$NOSIGN" -eq 1 ]; then
+  log "已指定 --nosign：产物不签名，不能用于上架"
 fi
 
 # 确保目标架构已安装
@@ -160,7 +195,13 @@ for arch in $ARCHS; do
 
   (
     cd "$PKG_DIR"
-    "$FNPACK" build
+    if [ "$NOSIGN" -eq 1 ]; then
+      "$FNPACK" build --nosign
+    elif [ -n "$FN_CERT" ] && [ -n "$FN_KEY" ]; then
+      "$FNPACK" build --cert "$FN_CERT" --key "$FN_KEY"
+    else
+      "$FNPACK" build
+    fi
   )
 
   # fnpack 输出固定为 <appname>.fpk，按架构改名
