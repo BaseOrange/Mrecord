@@ -2,7 +2,7 @@
 import { ref, onMounted, onUnmounted, watch, nextTick } from 'vue'
 import { Chart, LineController, LineElement, PointElement, LinearScale, CategoryScale, Tooltip, Legend, Title, Filler } from 'chart.js'
 import { useThemeStore } from '@/stores/theme'
-import { usePrivacyStore } from '@/stores/privacy'
+import { useMoneyMasking } from '@/composables/useMoneyMasking'
 import { formatMoney, MASKED_AMOUNT } from '@/utils/format'
 
 Chart.register(LineController, LineElement, PointElement, LinearScale, CategoryScale, Tooltip, Legend, Title, Filler)
@@ -27,7 +27,7 @@ const props = withDefaults(
 )
 
 const themeStore = useThemeStore()
-const privacy = usePrivacyStore()
+const masked = useMoneyMasking()
 
 const canvasRef = ref<HTMLCanvasElement | null>(null)
 let chartInstance: Chart | null = null
@@ -131,7 +131,7 @@ const renderChart = () => {
           callbacks: {
             label: (ctx) => {
               const name = ctx.dataset.label || ''
-              if (privacy.hidden) return name ? `${name}: ${MASKED_AMOUNT}` : MASKED_AMOUNT
+              if (masked.value) return name ? `${name}: ${MASKED_AMOUNT}` : MASKED_AMOUNT
               const val = typeof ctx.parsed.y === 'number' ? ctx.parsed.y : 0
               const value =
                 props.unit === 'percent'
@@ -160,8 +160,8 @@ const renderChart = () => {
             font: { size: 11 },
             color: tickColor,
             callback: (value: number | string) => {
-              // 隐私模式：纵轴刻度也是金额，一并隐藏，避免从刻度反推数值
-              if (privacy.hidden) return ''
+              // 隐私模式（仅一级页面）：纵轴刻度也是金额，一并隐藏，避免从刻度反推数值
+              if (masked.value) return ''
               const num = typeof value === 'string' ? parseFloat(value) : value
               if (Math.abs(num) >= 10000) {
                 return (num / 10000).toFixed(1) + 'w'
@@ -196,7 +196,7 @@ watch(() => themeStore.resolved, () => {
 })
 
 // 金额隐藏 / 显示时重渲染：刻度和 tooltip 都需要即时切换
-watch(() => privacy.hidden, () => {
+watch(() => masked.value, () => {
   nextTick(renderChart)
 })
 </script>

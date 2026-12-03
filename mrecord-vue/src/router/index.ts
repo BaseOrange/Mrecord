@@ -19,24 +19,26 @@ const router = createRouter({
             path: '/',
             component: () => import('@/views/Layout.vue'),
             redirect: '/home',
+            // 金额隐藏只作用于一级页面（首页 / 统计 / 账簿）：用 meta.maskAmounts 显式声明，
+            // 二级页面（账簿记录、记账、账簿统计等）不声明，进入后始终展示真实金额。
             children: [
                 {
                     path: 'home',
                     name: 'Home',
                     component: () => import('@/views/HomePage.vue'),
-                    meta: {title: '首页'}
+                    meta: {title: '首页', maskAmounts: true}
                 },
                 {
                     path: 'stats',
                     name: 'Stats',
                     component: () => import('@/views/StatsPage.vue'),
-                    meta: {title: '统计'}
+                    meta: {title: '统计', maskAmounts: true}
                 },
                 {
                     path: 'book',
                     name: 'Book',
                     component: () => import('@/views/BookPage.vue'),
-                    meta: {title: '账簿'}
+                    meta: {title: '账簿', maskAmounts: true}
                 },
                 {
                     path: 'export',

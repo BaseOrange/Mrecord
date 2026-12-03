@@ -14,7 +14,7 @@ interface Props {
     large?: boolean
     /** 大标题下的副标题（如首页的「9 月」） */
     subtitle?: string
-    /** 是否显示金额隐藏/显示按钮（含金额的页面开启） */
+    /** 是否显示金额隐藏/显示按钮（仅一级页面：首页 / 统计 / 账簿） */
     showMoneyToggle?: boolean
 }
 

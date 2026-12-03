@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { formatMoney, MASKED_AMOUNT } from '@/utils/format'
-import { usePrivacyStore } from '@/stores/privacy'
+import { useMoneyMasking } from '@/composables/useMoneyMasking'
 
 /**
  * 金额排版组件（Q9-③）。
@@ -9,7 +9,7 @@ import { usePrivacyStore } from '@/stores/privacy'
  * - 等宽数字（tabular-nums），财务排版基本功
  * - 货币符号弱化（小一号、次级色）
  * - 百分比变化（环比/同比）请用 ChangeText 组件，二者分工不混用
- * - 默认跟随全局隐私开关：隐藏时只保留货币符号与掩码，不把数值交给 DOM
+ * - 跟随 `useMoneyMasking`：仅一级页面（首页 / 统计 / 账簿）隐藏时只保留货币符号与掩码
  */
 const props = withDefaults(
     defineProps<{
@@ -28,16 +28,16 @@ const props = withDefaults(
     },
 )
 
-const privacy = usePrivacyStore()
+const masked = useMoneyMasking()
 
-const text = computed(() => (privacy.hidden ? MASKED_AMOUNT : formatMoney(props.value, props.decimals)))
+const text = computed(() => (masked.value ? MASKED_AMOUNT : formatMoney(props.value, props.decimals)))
 </script>
 
 <template>
     <span
         class="money-text numeric"
-        :class="[`money-text--${size}`, { 'money-text--masked': privacy.hidden }]"
-        :aria-label="privacy.hidden ? '金额已隐藏' : undefined"
+        :class="[`money-text--${size}`, { 'money-text--masked': masked }]"
+        :aria-label="masked ? '金额已隐藏' : undefined"
     >
         <span v-if="symbol" class="money-symbol">{{ symbol }}</span>{{ text }}
     </span>

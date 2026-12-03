@@ -91,7 +91,7 @@ const latest = computed(() => {
 <template>
   <div class="book-stats-detail">
     <!-- 顶部导航 -->
-    <PageHeader :title="bookName" show-back show-money-toggle />
+    <PageHeader :title="bookName" show-back />
 
     <div class="page-body">
       <!-- 加载 / 空状态 -->

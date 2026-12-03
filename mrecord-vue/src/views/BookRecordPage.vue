@@ -79,7 +79,7 @@ const onMonthClick = (record: FinMonthRecord) => {
 <template>
   <div class="book-record-page">
     <!-- 顶部导航 -->
-    <PageHeader :title="bookName" show-back show-money-toggle />
+    <PageHeader :title="bookName" show-back />
 
     <div class="page-body">
       <!-- 加载 / 空状态 -->
