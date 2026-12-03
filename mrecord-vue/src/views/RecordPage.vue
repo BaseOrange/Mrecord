@@ -63,6 +63,25 @@ const carriedOver = ref<{ year: number; month: number } | null>(null)
 const baselineValues = ref<Record<string, string>>({})
 const baselineNote = ref('')
 
+// MR-05：保存前与上月对比，识别疑似输错（多敲 0、误清空）的项。
+// 不阻断 API，只在有明显异常时弹确认，用户可选择返回修改或确认无误。
+interface AmountAnomaly {
+  name: string
+  prev: number
+  current: number
+  diff: number
+}
+// 上月明细，fetchData 时缓存；首次使用 / 上月无数据时为空，不做异常校验
+const prevMonthRecords = ref<FinMonthItemRecord[]>([])
+const amountAnomalies = ref<AmountAnomaly[]>([])
+const showAnomalyConfirm = ref(false)
+// 已构建但等待用户确认的提交列表，避免确认后重复构建
+const pendingItemList = ref<FinMonthItemRecord[] | null>(null)
+
+// 异常判定阈值：绝对差额 > 1000 且变化幅度 > 30%；或上月非 0、本月为 0
+const ANOMALY_DIFF_THRESHOLD = 1000
+const ANOMALY_RATE_THRESHOLD = 0.3
+
 const carriedOverLabel = computed(() =>
   carriedOver.value
     ? `${carriedOver.value.year}-${String(carriedOver.value.month).padStart(2, '0')}`
@@ -189,6 +208,7 @@ const fetchData = async () => {
   existingRecords.value = recRes.status === 'fulfilled' && Array.isArray(recRes.value) ? recRes.value.filter((x): x is FinMonthItemRecord => x != null) : []
   monthRecords.value = yearRes.status === 'fulfilled' && Array.isArray(yearRes.value) ? yearRes.value.filter((x): x is FinMonthRecord => x != null) : []
   const prevRecords = prevRes.status === 'fulfilled' && Array.isArray(prevRes.value) ? prevRes.value.filter((x): x is FinMonthItemRecord => x != null) : []
+  prevMonthRecords.value = prevRecords
 
   // [MR-SAVE] 调试日志（默认关闭）：记录数据加载结果，排查模板项加载失败时可用
   debugLog('[MR-SAVE] fetchData 结果:',
@@ -294,72 +314,120 @@ const confirmSwitchMonth = () => {
 }
 
 // ---- 保存 ----
+/** 构建整月提交列表；金额格式非法时提示并返回 null（MR-05 之前的 B8 校验）。 */
+const buildItemList = (): FinMonthItemRecord[] | null => {
+  // 后端 updateMonthItem 会在同一事务内按 id 有无自动执行「更新已有项 / 插入新增项」
+  // （Rust: fin_month_item_record.rs 的 update 分支；Java: insertOrUpdateSelective），
+  // 因此整月保存合并为单次请求，同事务原子提交，不存在「部分成功」的中间态。
+  const existingMap = new Map(existingRecords.value.map(r => [r.templateItemId, r]))
+  const itemList: FinMonthItemRecord[] = []
+  for (const item of templateItems.value) {
+    if (!item || !item.id) continue
+    const raw = itemValues.value[item.id]
+    // B8：拦截负数 / 科学计数法等非法输入，不静默钳制，明确提示用户修正
+    if (!isValidAmount(raw)) {
+      debugWarn('[MR-SAVE] 金额校验未通过，中止本次保存')
+      Snackbar.warning(`「${item.itemName || '记账项'}」的金额格式不正确，请输入非负数`)
+      return null
+    }
+    // B7：提交值按后端 round_money 舍入到分，与落库值一致
+    const record: FinMonthItemRecord = {
+      bookId,
+      year: currentYear.value,
+      month: currentMonth.value,
+      templateItemId: item.id,
+      itemValue: raw === '' || raw === undefined ? 0 : roundMoney(parseFloat(raw)),
+    }
+    // 已有记录补上 id → 走更新；无 id → 走插入
+    const existing = existingMap.get(item.id)
+    if (existing?.id) record.id = existing.id
+    itemList.push(record)
+  }
+
+  // MR-02：本月已存在、但模板项已归档的记录不在表单展示；保存时原样带回，
+  // 否则后端按本次提交重算当月汇总，会把归档项的金额从统计里丢掉。
+  const activeTemplateIds = new Set(
+    templateItems.value.map(item => item.id).filter((id): id is string => !!id)
+  )
+  for (const record of existingRecords.value) {
+    if (record.templateItemId && record.id && !activeTemplateIds.has(record.templateItemId)) {
+      itemList.push({ ...record, bookId, year: currentYear.value, month: currentMonth.value })
+    }
+  }
+  return itemList
+}
+
+/** 与上月明细对比，返回疑似输错的项；上月无数据时返回空数组（MR-05）。 */
+const collectAmountAnomalies = (): AmountAnomaly[] => {
+  if (prevMonthRecords.value.length === 0) return []
+  const prevMap = new Map(
+    prevMonthRecords.value
+      .filter(r => r.templateItemId)
+      .map(r => [r.templateItemId as string, r])
+  )
+  const list: AmountAnomaly[] = []
+  for (const item of templateItems.value) {
+    if (!item?.id) continue
+    const prev = prevMap.get(item.id)
+    if (!prev || prev.itemValue === undefined || prev.itemValue === null) continue
+    const prevValue = Number(prev.itemValue)
+    const currentValue = parseAmount(itemValues.value[item.id])
+    const diff = roundMoney(currentValue - prevValue)
+    // 上月非 0、本月清空为 0：无论差额大小都提醒，避免误清空
+    const zeroed = prevValue !== 0 && currentValue === 0
+    if (zeroed) {
+      list.push({ name: item.itemName || '记账项', prev: prevValue, current: currentValue, diff })
+      continue
+    }
+    // 绝对差额超过阈值，且变化幅度超过 30%；上月为 0 时只要新增额超过阈值也提醒
+    const rate = prevValue === 0 ? Infinity : Math.abs(diff) / Math.abs(prevValue)
+    if (Math.abs(diff) > ANOMALY_DIFF_THRESHOLD && rate > ANOMALY_RATE_THRESHOLD) {
+      list.push({ name: item.itemName || '记账项', prev: prevValue, current: currentValue, diff })
+    }
+  }
+  return list
+}
+
+/** 调用保存接口并刷新页面数据。 */
+const persistItemList = async (itemList: FinMonthItemRecord[]) => {
+  // 单次请求完成整月保存，note 只随本次请求提交一次
+  debugLog('[MR-SAVE] 即将调用 updateMonthItem, bookId=', JSON.stringify(bookId), 'year=', currentYear.value, 'month=', currentMonth.value)
+  const saveRes = await updateMonthItem({
+    bookId,
+    year: currentYear.value,
+    month: currentMonth.value,
+    itemList,
+    note: note.value,
+  })
+  debugLog('[MR-SAVE] updateMonthItem 返回:', JSON.stringify(saveRes))
+  Snackbar.success('保存成功')
+  await fetchData()
+}
+
 const handleSave = async () => {
   saving.value = true
   // [MR-SAVE] 入口调试日志（默认关闭）
   debugLog('[MR-SAVE] handleSave 被调用, templateItems.length=', templateItems.value.length, 'itemValues=', JSON.stringify(itemValues.value))
   try {
-    // 后端 updateMonthItem 会在同一事务内按 id 有无自动执行「更新已有项 / 插入新增项」
-    // （Rust: fin_month_item_record.rs 的 update 分支；Java: insertOrUpdateSelective），
-    // 因此整月保存合并为单次请求，同事务原子提交，不存在「部分成功」的中间态。
-    const existingMap = new Map(existingRecords.value.map(r => [r.templateItemId, r]))
-    const itemList: FinMonthItemRecord[] = []
-    for (const item of templateItems.value) {
-      if (!item || !item.id) continue
-      const raw = itemValues.value[item.id]
-      // B8：拦截负数 / 科学计数法等非法输入，不静默钳制，明确提示用户修正
-      if (!isValidAmount(raw)) {
-        debugWarn('[MR-SAVE] 金额校验未通过，中止本次保存')
-        Snackbar.warning(`「${item.itemName || '记账项'}」的金额格式不正确，请输入非负数`)
-        return
-      }
-      // B7：提交值按后端 round_money 舍入到分，与落库值一致
-      const record: FinMonthItemRecord = {
-        bookId,
-        year: currentYear.value,
-        month: currentMonth.value,
-        templateItemId: item.id,
-        itemValue: raw === '' || raw === undefined ? 0 : roundMoney(parseFloat(raw)),
-      }
-      // 已有记录补上 id → 走更新；无 id → 走插入
-      const existing = existingMap.get(item.id)
-      if (existing?.id) record.id = existing.id
-      itemList.push(record)
-    }
-
-    // MR-02：本月已存在、但模板项已归档的记录不在表单展示；保存时原样带回，
-    // 否则后端按本次提交重算当月汇总，会把归档项的金额从统计里丢掉。
-    const activeTemplateIds = new Set(
-      templateItems.value.map(item => item.id).filter((id): id is string => !!id)
-    )
-    for (const record of existingRecords.value) {
-      if (record.templateItemId && record.id && !activeTemplateIds.has(record.templateItemId)) {
-        itemList.push({ ...record, bookId, year: currentYear.value, month: currentMonth.value })
-      }
-    }
-
+    const itemList = buildItemList()
+    if (itemList === null) return
     // [MR-SAVE] 调试日志：itemList 为 0 说明所有项被跳过（无 id 或校验未过）
     debugLog('[MR-SAVE] itemList 构建完成 length=', itemList.length, JSON.stringify(itemList))
-
     if (itemList.length === 0) {
       Snackbar.warning('没有可保存的记账项')
       return
     }
 
-    // 单次请求完成整月保存，note 只随本次请求提交一次
-    debugLog('[MR-SAVE] 即将调用 updateMonthItem, bookId=', JSON.stringify(bookId), 'year=', currentYear.value, 'month=', currentMonth.value)
-    const saveRes = await updateMonthItem({
-      bookId,
-      year: currentYear.value,
-      month: currentMonth.value,
-      itemList,
-      note: note.value,
-    })
-    debugLog('[MR-SAVE] updateMonthItem 返回:', JSON.stringify(saveRes))
+    // MR-05：先做异常校验，有疑似输错时弹确认，确认后不重复构建直接保存
+    const anomalies = collectAmountAnomalies()
+    if (anomalies.length > 0) {
+      amountAnomalies.value = anomalies
+      pendingItemList.value = itemList
+      showAnomalyConfirm.value = true
+      return
+    }
 
-    Snackbar.success('保存成功')
-    // 刷新数据
-    await fetchData()
+    await persistItemList(itemList)
   } catch (e) {
     // [MR-SAVE] 关键：此前这里把所有异常静默吞掉（「拦截器已处理」），现在打到控制台定位问题
     console.error('[MR-SAVE] 保存流程抛出异常（此前被静默吞掉）:', e)
@@ -367,6 +435,29 @@ const handleSave = async () => {
     saving.value = false
   }
 }
+
+/** 用户在异常确认框点「确认无误」后继续保存。 */
+const confirmAmountAnomalies = async () => {
+  showAnomalyConfirm.value = false
+  const itemList = pendingItemList.value
+  pendingItemList.value = null
+  if (!itemList) return
+  saving.value = true
+  try {
+    await persistItemList(itemList)
+  } catch (e) {
+    console.error('[MR-SAVE] 异常确认后保存失败:', e)
+  } finally {
+    saving.value = false
+  }
+}
+
+/** 用户点「返回修改」：关闭弹窗并放弃本次待提交列表。 */
+const cancelAmountAnomalies = () => {
+  showAnomalyConfirm.value = false
+  pendingItemList.value = null
+}
+
 </script>
 
 <template>
@@ -584,6 +675,29 @@ const handleSave = async () => {
       </div>
     </var-popup>
 
+    <!-- MR-05：金额异常确认 -->
+    <var-dialog
+      v-model:show="showAnomalyConfirm"
+      title="金额波动较大"
+      confirm-button-text="确认无误，继续保存"
+      cancel-button-text="返回修改"
+      confirm-button-color="var(--brand)"
+      @confirm="confirmAmountAnomalies"
+      @cancel="cancelAmountAnomalies"
+    >
+      <div class="anomaly-tips">以下账户与上月相比波动较大，请确认是否输错：</div>
+      <div class="anomaly-list">
+        <div v-for="a in amountAnomalies" :key="a.name" class="anomaly-row">
+          <div class="anomaly-name">{{ a.name }}</div>
+          <div class="anomaly-values">
+            <span>上月 {{ formatMoney(a.prev) }}</span>
+            <span>本月 {{ formatMoney(a.current) }}</span>
+            <span class="anomaly-diff">差额 {{ a.diff > 0 ? '+' : '' }}{{ formatMoney(a.diff) }}</span>
+          </div>
+        </div>
+      </div>
+    </var-dialog>
+
     <!-- I6：切换月份前确认（有未保存修改时） -->
     <var-dialog
       v-model:show="showSwitchConfirm"
@@ -614,6 +728,42 @@ const handleSave = async () => {
   font-size: var(--text-body);
   color: var(--text-secondary);
   line-height: 1.8;
+}
+
+/* MR-05：金额异常确认弹窗 */
+.anomaly-tips {
+  font-size: var(--text-body);
+  color: var(--text-secondary);
+  line-height: 1.8;
+  margin-bottom: var(--space-3);
+}
+.anomaly-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  max-height: 45vh;
+  overflow-y: auto;
+}
+.anomaly-row {
+  background: var(--bg-canvas);
+  border-radius: var(--radius-sm);
+  padding: var(--space-2) var(--space-3);
+}
+.anomaly-name {
+  font-size: var(--text-body);
+  font-weight: var(--weight-semibold);
+  color: var(--text-primary);
+  margin-bottom: 2px;
+}
+.anomaly-values {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  font-size: var(--text-caption);
+  color: var(--text-secondary);
+}
+.anomaly-diff {
+  color: var(--semantic-danger);
 }
 
 /* 年月选择 */
