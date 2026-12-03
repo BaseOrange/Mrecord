@@ -704,6 +704,7 @@ const cancelAmountAnomalies = () => {
       title="金额波动较大"
       confirm-button-text="确认无误，继续保存"
       cancel-button-text="返回修改"
+      confirm-button-text-color="#fff"
       confirm-button-color="var(--brand)"
       @confirm="confirmAmountAnomalies"
       @cancel="cancelAmountAnomalies"
