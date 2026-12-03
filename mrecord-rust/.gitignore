@@ -10,6 +10,15 @@
 # SQLite database files
 *.db
 *.sqlite
+*.db-wal
+*.db-shm
+# 备份 / 恢复产生的待恢复文件与旧库
+data.db.restore
+data.db.restore-wal
+data.db.restore-shm
+data.db.pre-restore-*
+# 自动备份目录
+/backups/
 
 # Exported Excel files
 /exports/

@@ -94,6 +94,17 @@ async fn main() {
         )
         .init();
 
+    // 管理后台上传的备份在打开连接池之前替换数据库文件；失败则拒绝启动，
+    // 避免在「半恢复」状态下对外服务。
+    match service::backup::apply_pending_restore().await {
+        Ok(true) => tracing::warn!("已应用待恢复数据库，继续启动"),
+        Ok(false) => {}
+        Err(err) => {
+            tracing::error!(?err, "应用待恢复数据库失败，拒绝启动");
+            std::process::exit(1);
+        }
+    }
+
     let db = db::connect().await;
 
     // 安全配置（JWT / 令牌密钥、JWT 过期时长）从 SYS_CONFIG 加载，缺失则生成并回写
@@ -113,6 +124,9 @@ async fn main() {
 
     let cancel_cleanup_task = CancelCleanupTask::new();
     cancel_cleanup_task.clone().start(db.clone());
+
+    // 每日自动备份（启动 10 分钟后首次），保留最近 N 份，避免磁盘被占满。
+    service::backup::start_auto_backup_task(db.clone());
 
     let jwt_expire_secs = security.jwt_expire_secs();
     let state = AppState {

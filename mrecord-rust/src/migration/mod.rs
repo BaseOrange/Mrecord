@@ -73,6 +73,30 @@ pub async fn run_with(
     Ok(())
 }
 
+/// 校验一个待恢复备份的 schema 版本与迁移校验和。
+///
+/// 与启动流程的校验逻辑一致，但允许版本等于当前程序的最新版本；
+/// 备份来自更高版本时拒绝，避免旧程序打开新库导致数据损坏。
+pub async fn validate_backup(conn: &DatabaseConnection) -> Result<i64, DbErr> {
+    let current = read_version(conn).await?.ok_or_else(|| {
+        DbErr::Custom("备份缺少 SYS_SCHEMA_VERSION 表或版本记录，不是有效的 Mrecord 数据库".into())
+    })?;
+
+    if current < BASELINE_VERSION {
+        return Err(DbErr::Custom(format!(
+            "备份 schema 版本 {current} 低于基线版本 {BASELINE_VERSION}，无法恢复"
+        )));
+    }
+    if current > LATEST_VERSION {
+        return Err(DbErr::Custom(format!(
+            "备份 schema 版本 {current} 高于当前程序支持的 {LATEST_VERSION}，请先升级程序"
+        )));
+    }
+
+    verify_checksums(conn, MIGRATIONS, current).await?;
+    Ok(current)
+}
+
 /// 迁移 SQL 的 SHA-256 十六进制校验和。
 fn sql_checksum(sql: &str) -> String {
     let digest = Sha256::digest(sql.as_bytes());
@@ -157,7 +181,7 @@ where
 }
 
 /// 读取当前 schema 版本；表为空时返回 `None`。
-async fn read_version(conn: &DatabaseConnection) -> Result<Option<i64>, DbErr> {
+pub async fn read_version(conn: &DatabaseConnection) -> Result<Option<i64>, DbErr> {
     let row = conn
         .query_one_raw(Statement::from_string(
             DbBackend::Sqlite,

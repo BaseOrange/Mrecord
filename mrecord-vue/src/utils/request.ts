@@ -57,6 +57,11 @@ export interface BusinessError extends Error {
 // 响应拦截器
 request.interceptors.response.use(
     (response: AxiosResponse<Result>) => {
+        // 文件下载：后端直接返回二进制流，不套统一响应体。
+        // 业务失败时仍是 JSON，由调用方检查 Blob 的 MIME 类型。
+        if (response.config.responseType === 'blob') {
+            return response.data as any
+        }
         const res = response.data
         // 业务失败：弹出错误提示并 reject
         if (res.code !== SUCCESS_CODE) {

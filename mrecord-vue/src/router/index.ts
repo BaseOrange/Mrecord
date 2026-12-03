@@ -81,6 +81,12 @@ const router = createRouter({
                     meta: {title: '操作日志', requiresAdmin: true}
                 },
                 {
+                    path: 'admin/backup',
+                    name: 'AdminBackup',
+                    component: () => import('@/views/AdminBackupPage.vue'),
+                    meta: {title: '数据备份', requiresAdmin: true}
+                },
+                {
                     path: 'admin/config',
                     name: 'AdminConfig',
                     component: () => import('@/views/AdminConfigPage.vue'),

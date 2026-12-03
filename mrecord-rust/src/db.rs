@@ -2,9 +2,16 @@
 //!
 //! 对应 Java: Spring Boot 启动时执行 `src/main/resources/schema.sql` 初始化 SQLite 数据库。
 
+use std::path::PathBuf;
+
 use sea_orm::{
     ConnectionTrait, Database, DatabaseConnection, DbBackend, FromQueryResult, Statement,
 };
+
+/// 默认数据库文件名（相对进程工作目录）。
+///
+/// 飞牛应用的工作目录即应用数据目录，因此默认落在 `data/data.db`。
+pub const DEFAULT_DATABASE_FILE: &str = "data.db";
 
 const SCHEMA_SQL: &str = include_str!("../schema.sql");
 const MONEY_SCHEMA_PATCH_SQL: &str = r#"
@@ -149,9 +156,24 @@ DROP TABLE SYS_BACKUP_MONTH_ITEM_RECORD_OLD;
 COMMIT;
 "#;
 
+/// 当前数据库文件路径。
+///
+/// 默认 `data.db`，可用 `MRECORD_DB_PATH` 覆盖；备份 / 恢复功能依赖同一份路径，
+/// 避免两边各写死一次。
+pub fn database_path() -> PathBuf {
+    std::env::var_os("MRECORD_DB_PATH")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(DEFAULT_DATABASE_FILE))
+}
+
+/// 当前数据库连接串。
+pub fn database_url() -> String {
+    format!("sqlite://{}?mode=rwc", database_path().display())
+}
+
 /// 建立 SQLite 连接并执行与 Java 项目一致的 schema.sql 初始化脚本。
 pub async fn connect() -> DatabaseConnection {
-    connect_with_url("sqlite://data.db?mode=rwc").await
+    connect_with_url(&database_url()).await
 }
 
 /// 与 [`connect`] 相同，但允许指定数据库 URL（供单元测试使用临时库）。

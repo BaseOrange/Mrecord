@@ -11,6 +11,7 @@
 //! - [`cancel_cleanup_task::CancelCleanupTask`] — 用户注销清理定时任务
 //! - [`yearly_summary_task::YearlySummaryTask`] — 年度总结邮件定时任务（每年 1 月 1 日 08:08）
 
+pub mod backup;
 pub mod cancel_cleanup_task;
 pub mod email;
 pub mod export_task;

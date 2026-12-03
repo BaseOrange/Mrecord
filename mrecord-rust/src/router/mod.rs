@@ -50,6 +50,14 @@ pub fn build(state: AppState) -> Router {
             post(handler::user::admin_enable_or_disable),
         )
         .route("/user/deleteUser", post(handler::user::admin_delete_user))
+        // ==================== 数据库备份（仅管理员） ====================
+        .route("/backup/list", post(handler::backup::list))
+        .route("/backup/download", post(handler::backup::download))
+        .route(
+            "/backup/restore",
+            post(handler::backup::restore)
+                .layer(axum::extract::DefaultBodyLimit::max(512 * 1024 * 1024)),
+        )
         // ==================== 账簿模块 ====================
         // 对应 Java: FinBookController（@RequestMapping("/book")）
         .route("/book/create", post(handler::fin_book::create))
