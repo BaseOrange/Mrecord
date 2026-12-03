@@ -124,6 +124,51 @@ export function normalizeImportAmount(raw: string): number {
   return Number(cleaned)
 }
 
+/** 可生成模板的最小记账项结构，避免 utils 依赖 API 模块。 */
+export interface TemplateItemLike {
+  itemName?: string
+  sort?: string
+  archived?: number
+}
+
+/** CSV 字段转义：含逗号、引号或换行时用双引号包裹，内部引号翻倍。 */
+function csvField(value: string): string {
+  return /[",\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value
+}
+
+/** 从当前月起往前取 count 个完整月份（升序）。 */
+function recentCompletedMonths(now: Date, count: number): { year: number; month: number }[] {
+  const months: { year: number; month: number }[] = []
+  for (let offset = count; offset >= 1; offset--) {
+    const date = new Date(now.getFullYear(), now.getMonth() - offset, 1)
+    months.push({ year: date.getFullYear(), month: date.getMonth() + 1 })
+  }
+  return months
+}
+
+/**
+ * 根据账簿的记账项生成历史导入模板。
+ *
+ * 每个未归档记账项在最近两个完整月份各占一行，金额与备注留空由用户填写；
+ * 已归档项不进入模板（仍可在导入映射中手动选择）。
+ */
+export function buildImportTemplate(items: TemplateItemLike[], now: Date = new Date()): string {
+  const names = items
+    .filter((item) => item.archived !== 1)
+    .map((item) => ({ name: (item.itemName || '').trim(), sort: Number(item.sort) || 0 }))
+    .filter((item) => item.name !== '')
+    .sort((a, b) => a.sort - b.sort)
+    .map((item) => item.name)
+
+  const lines = ['year,month,item_name,value,note']
+  for (const { year, month } of recentCompletedMonths(now, 2)) {
+    for (const name of names) {
+      lines.push([String(year), String(month), csvField(name), '', ''].join(','))
+    }
+  }
+  return lines.join('\n')
+}
+
 /** 月份序号（year*12 + month），用于计算缺失月份。 */
 function monthIndex(year: number, month: number): number {
   return year * 12 + (month - 1)

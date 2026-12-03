@@ -16,7 +16,7 @@ import { listTempItems } from '@/api/modules/tempItem'
 import type { FinTemplateItem } from '@/api/modules/tempItem'
 import { importHistory } from '@/api/modules/importHistory'
 import type { ImportHistoryMapping, ImportHistoryResult } from '@/api/modules/importHistory'
-import { parseImportCsv } from '@/utils/csvImport'
+import { buildImportTemplate, parseImportCsv } from '@/utils/csvImport'
 import type { ParsedImportCsv } from '@/utils/csvImport'
 
 const router = useRouter()
@@ -26,6 +26,7 @@ const books = ref<BookInfo[]>([])
 const loadingBooks = ref(false)
 const bookId = ref('')
 const templateItems = ref<FinTemplateItem[]>([])
+const loadingItems = ref(false)
 
 const fetchBooks = async () => {
   loadingBooks.value = true
@@ -44,14 +45,15 @@ const fetchBooks = async () => {
 }
 
 const loadTemplateItems = async () => {
-  if (!bookId.value) {
-    templateItems.value = []
-    return
-  }
+  templateItems.value = []
+  if (!bookId.value) return
+  loadingItems.value = true
   try {
     templateItems.value = await listTempItems({ bookId: bookId.value })
   } catch {
     templateItems.value = []
+  } finally {
+    loadingItems.value = false
   }
 }
 
@@ -137,13 +139,23 @@ const handleFileChange = async (event: Event) => {
 }
 
 const downloadTemplate = () => {
-  const sample = [
-    'year,month,item_name,value,note',
-    '2026,1,招行储蓄卡,12000,年初余额',
-    '2026,1,花呗,2000,',
-    '2026,2,招行储蓄卡,15000,',
-    '2026,2,花呗,1800,',
-  ].join('\n')
+  if (!bookId.value) {
+    Snackbar.warning('请先选择账簿')
+    return
+  }
+  if (loadingItems.value) {
+    Snackbar.warning('账目模板加载中，请稍候')
+    return
+  }
+  const activeNames = templateItems.value
+    .filter((item) => item.archived !== 1)
+    .map((item) => (item.itemName || '').trim())
+    .filter(Boolean)
+  if (activeNames.length === 0) {
+    Snackbar.warning('当前账簿还没有记账项，请先到「账目模板」中添加')
+    return
+  }
+  const sample = buildImportTemplate(templateItems.value)
   const blob = new Blob([`\uFEFF${sample}`], { type: 'text/csv;charset=utf-8' })
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
@@ -151,6 +163,7 @@ const downloadTemplate = () => {
   link.download = 'mrecord-history-import-template.csv'
   link.click()
   URL.revokeObjectURL(url)
+  Snackbar.success(`已按当前账簿的 ${activeNames.length} 个记账项生成模板`)
 }
 
 // ==================== 预览 / 映射状态 ====================
@@ -289,6 +302,11 @@ onMounted(fetchBooks)
           <p class="hint">
             长表格式，必需列：<code>year, month, item_name, value</code>，可选 <code>note</code>。
             同一月份可写多行账户，备注只需写在其中一行。
+          </p>
+
+          <p class="hint">
+            「下载模板」按当前账簿未归档的记账项生成最近两个完整月份的数据行，金额留空待填；
+            已归档项可在下方映射时手动选择。
           </p>
         </div>
 
