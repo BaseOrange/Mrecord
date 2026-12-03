@@ -148,6 +148,14 @@ impl ExportTaskService {
                 {
                     tracing::warn!("导出任务完成邮件发送失败，任务保持成功状态: {:?}", e);
                 }
+                // MR-04：邮件失败也补推用户配置的渠道。
+                crate::service::notify::dispatch(
+                    &db,
+                    &task.user_id,
+                    "导出完成",
+                    &format!("数据文件 {file_name} 已生成，请登录 Mrecord 下载。"),
+                )
+                .await;
                 Ok(())
             }
             Err(e) => {

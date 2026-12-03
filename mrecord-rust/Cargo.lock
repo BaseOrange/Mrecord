@@ -1832,10 +1832,13 @@ name = "mrecord-rust"
 version = "2.2.1"
 dependencies = [
  "anyhow",
+ "async-trait",
  "axum",
+ "base64 0.22.1",
  "bcrypt",
  "calamine",
  "chrono",
+ "hmac 0.12.1",
  "include_dir",
  "jsonwebtoken",
  "lettre",
@@ -1853,6 +1856,7 @@ dependencies = [
  "tower-http",
  "tracing",
  "tracing-subscriber",
+ "url",
  "uuid",
  "webpki-roots",
 ]

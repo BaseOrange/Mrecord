@@ -27,6 +27,10 @@ pub fn build(state: AppState) -> Router {
         .route("/user/forgotPassword", post(handler::user::forgot_password))
         .route("/user/resetPassword", post(handler::user::reset_password))
         .route("/user/changePassword", post(handler::user::change_password))
+        // MR-04 通知渠道（用户自助配置）
+        .route("/user/notify/query", post(handler::notify::query))
+        .route("/user/notify/save", post(handler::notify::save))
+        .route("/user/notify/test", post(handler::notify::test))
         .route("/user/queryMyInfo", post(handler::user::query_my_info))
         .route("/user/updateMyInfo", post(handler::user::update_my_info))
         .route(

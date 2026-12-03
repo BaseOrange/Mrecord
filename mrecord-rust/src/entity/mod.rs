@@ -9,4 +9,5 @@ pub mod sys_backup_template_item;
 pub mod sys_config;
 pub mod sys_export_task;
 pub mod sys_user;
+pub mod sys_user_notify;
 pub mod sys_user_operate_log;

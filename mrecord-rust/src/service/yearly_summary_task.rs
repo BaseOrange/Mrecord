@@ -115,6 +115,10 @@ impl YearlySummaryTask {
         for user in &users {
             match build_year_summary(db, user, summary_year).await {
                 Ok(Some(summary)) => {
+                    let body = format!(
+                        "{} 年共记录 {} 个月，期末净资产 {} 元。完整年度总结已生成，可登录 Mrecord 查看。",
+                        summary.year, summary.recorded_months, summary.net_asset_end
+                    );
                     let params = build_yearly_mail_params(user, summary);
                     match self.email_service.send_year_summary_email(db, params).await {
                         Ok(()) => sent += 1,
@@ -123,6 +127,8 @@ impl YearlySummaryTask {
                             "年度总结邮件发送失败: {:?}", e
                         ),
                     }
+                    // MR-04：邮件之后补推用户配置的渠道。
+                    crate::service::notify::dispatch(db, &user.id, "年度总结", &body).await;
                 }
                 Ok(None) => tracing::debug!(
                     user_id = %user.id,

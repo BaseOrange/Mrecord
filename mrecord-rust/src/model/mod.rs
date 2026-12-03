@@ -4,6 +4,7 @@ pub mod export_task;
 pub mod finance;
 pub mod id_dto;
 pub mod mail_params;
+pub mod notify;
 pub mod page_info;
 pub mod site;
 pub mod sys_user_operate_log;

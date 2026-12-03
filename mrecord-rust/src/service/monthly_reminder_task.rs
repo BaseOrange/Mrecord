@@ -62,6 +62,13 @@ impl MonthlyReminderTask {
             if let Err(e) = self.email_service.send_month_report_email(db, params).await {
                 tracing::error!(user_id = %user.id, email = %user.email, "月度记账提醒邮件发送失败: {:?}", e);
             }
+            // MR-04：邮件之后补推用户自己配置的渠道；未配置时 dispatch 为空操作。
+            let body = format!(
+                "{} 年 {} 月的余额可以记录了，记得抽空更新一下。",
+                today.year(),
+                today.month()
+            );
+            crate::service::notify::dispatch(db, &user.id, "月度记账提醒", &body).await;
         }
 
         Ok(())

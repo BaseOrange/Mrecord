@@ -71,6 +71,12 @@ const router = createRouter({
                     meta: {title: '个人资料'}
                 },
                 {
+                    path: 'notify-settings',
+                    name: 'NotifySettings',
+                    component: () => import('@/views/NotifySettingsPage.vue'),
+                    meta: {title: '通知设置'}
+                },
+                {
                     path: 'admin',
                     name: 'Admin',
                     component: () => import('@/views/AdminPage.vue'),

@@ -142,6 +142,7 @@ const handleCancelAccount = async () => {
         />
         <ListCell icon="download" label="导出数据" @click="router.push('/export')" />
         <ListCell icon="upload" label="历史数据导入" @click="router.push('/import')" />
+        <ListCell icon="bell" label="通知设置" @click="router.push('/notify-settings')" />
         <ListCell
           icon="circle-user-round"
           label="个人资料"

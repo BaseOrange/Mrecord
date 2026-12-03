@@ -16,6 +16,7 @@ pub mod cancel_cleanup_task;
 pub mod email;
 pub mod export_task;
 pub mod monthly_reminder_task;
+pub mod notify;
 pub mod sys_config;
 pub mod sys_user_operate_log;
 pub mod update_check;
