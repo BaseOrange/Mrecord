@@ -18,4 +18,5 @@ pub mod export_task;
 pub mod monthly_reminder_task;
 pub mod sys_config;
 pub mod sys_user_operate_log;
+pub mod update_check;
 pub mod yearly_summary_task;

@@ -51,6 +51,11 @@ pub fn build(state: AppState) -> Router {
         )
         .route("/user/deleteUser", post(handler::user::admin_delete_user))
         // ==================== 数据库备份（仅管理员） ====================
+        // ==================== 版本更新检查（仅管理员，MR-18） ====================
+        .route("/update/status", post(handler::update::status))
+        .route("/update/check", post(handler::update::check))
+        .route("/update/enabled", post(handler::update::set_enabled))
+        // ==================== 数据库备份（仅管理员） ====================
         .route("/backup/list", post(handler::backup::list))
         .route("/backup/download", post(handler::backup::download))
         .route(

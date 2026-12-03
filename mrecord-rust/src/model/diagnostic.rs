@@ -40,6 +40,16 @@ pub struct DiagnosticResponse {
     pub db_size_bytes: u64,
     /// 当前登录用户的数据规模计数（不含金额）
     pub data_counts: DataCounts,
+    /// 是否允许检查更新（`update.enabled`）
+    pub update_check_enabled: bool,
+    /// 缓存的最近版本号（无缓存时为空）
+    pub latest_version: Option<String>,
+    /// 缓存版本是否比当前版本新
+    pub update_available: bool,
+    /// 最新版本 Release 地址
+    pub release_url: Option<String>,
+    /// 上次成功检查时间（本地时间字符串）
+    pub update_checked_at: Option<String>,
 }
 
 /// 当前登录用户的数据规模计数

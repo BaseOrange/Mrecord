@@ -85,6 +85,9 @@ pub async fn query_diagnostic(
 
     // 部署模式：飞牛 fnOS 网关模式带有前缀（`MRECORD_GATEWAY_PREFIX`），
     // 独立部署 / Docker 部署为 standalone。两种形态的行为差异较大，排障时需要区分。
+    // 版本更新缓存只读，不在这里发起网络请求；检查动作由管理后台触发
+    let update = crate::service::update_check::status(&state.db).await?;
+
     let deploy_mode = crate::env_nonempty("MRECORD_GATEWAY_PREFIX")
         .map(|prefix| format!("fnos-gateway ({prefix})"))
         .unwrap_or_else(|| "standalone".to_string());
@@ -108,5 +111,10 @@ pub async fn query_diagnostic(
             month_record_count,
             month_item_count,
         },
+        update_check_enabled: update.enabled,
+        latest_version: update.latest_version,
+        update_available: update.update_available,
+        release_url: update.release_url,
+        update_checked_at: update.checked_at,
     })))
 }

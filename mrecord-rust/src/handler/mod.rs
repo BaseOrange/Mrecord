@@ -8,4 +8,5 @@ pub mod history_import;
 pub mod sys_config;
 pub mod sys_export_task;
 pub mod sys_user_operate_log;
+pub mod update;
 pub mod user;

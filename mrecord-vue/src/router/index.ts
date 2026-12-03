@@ -93,6 +93,12 @@ const router = createRouter({
                     meta: {title: '数据备份', requiresAdmin: true}
                 },
                 {
+                    path: 'admin/update',
+                    name: 'AdminUpdate',
+                    component: () => import('@/views/AdminUpdatePage.vue'),
+                    meta: {title: '版本更新', requiresAdmin: true}
+                },
+                {
                     path: 'admin/config',
                     name: 'AdminConfig',
                     component: () => import('@/views/AdminConfigPage.vue'),

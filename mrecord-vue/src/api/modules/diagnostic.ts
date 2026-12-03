@@ -40,6 +40,16 @@ export interface DiagnosticInfo {
     dbSizeBytes: number
     /** 当前用户数据规模计数 */
     dataCounts: DiagnosticDataCounts
+    /** 是否允许检查更新 */
+    updateCheckEnabled: boolean
+    /** 缓存的最近版本号（无缓存时为 null） */
+    latestVersion: string | null
+    /** 缓存版本是否比当前版本新 */
+    updateAvailable: boolean
+    /** 最新版本 Release 地址（无缓存时为 null） */
+    releaseUrl: string | null
+    /** 上次成功检查时间（本地时间字符串） */
+    updateCheckedAt: string | null
 }
 
 // ==================== 接口 ====================

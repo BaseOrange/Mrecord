@@ -165,6 +165,16 @@ export function buildDiagnosticMarkdown(
         lines.push(`- 部署模式: \`${backend.deployMode}\``)
         lines.push(`- 数据库: \`${backend.dbType}\`，${formatBytes(backend.dbSizeBytes)}`)
         lines.push(`- 数据规模: 账簿 ${backend.dataCounts.bookCount} 个，模板条目 ${backend.dataCounts.templateItemCount} 条，月度汇总 ${backend.dataCounts.monthRecordCount} 条，月度明细 ${backend.dataCounts.monthItemCount} 条`)
+        lines.push(`- 更新检查: \`${backend.updateCheckEnabled ? '已开启' : '已关闭'}\``)
+        if (backend.latestVersion) {
+            const suffix = backend.updateAvailable ? '，发现新版本' : '，已是最新'
+            lines.push(`- 最新版本: \`${backend.latestVersion}\`${suffix}${backend.releaseUrl ? ` (${backend.releaseUrl})` : ''}`)
+            if (backend.updateCheckedAt) {
+                lines.push(`- 上次检查: \`${backend.updateCheckedAt}\``)
+            }
+        } else {
+            lines.push('- 最新版本: 暂无缓存')
+        }
     } else {
         // 后端接口失败本身也是重要信息（可能是服务未启动或网关转发异常）
         lines.push('- ⚠️ 后端诊断接口不可用（可能服务未启动、网关转发异常或登录已过期）')
