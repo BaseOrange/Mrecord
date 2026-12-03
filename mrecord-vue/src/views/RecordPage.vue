@@ -9,6 +9,7 @@ import type { FinMonthItemRecord } from '@/api/modules/monthItem'
 import { getYearRecordList } from '@/api/modules/monthRecord'
 import type { FinMonthRecord } from '@/api/modules/monthRecord'
 import { formatMoney, getChangeText, getChangeColor, roundMoney } from '@/utils/format'
+import { debugLog, debugWarn } from '@/utils/debug'
 import PageHeader from '@/components/PageHeader.vue'
 import MoneyText from '@/components/MoneyText.vue'
 import StateView from '@/components/StateView.vue'
@@ -168,8 +169,8 @@ const fetchData = async () => {
   existingRecords.value = recRes.status === 'fulfilled' && Array.isArray(recRes.value) ? recRes.value.filter((x): x is FinMonthItemRecord => x != null) : []
   monthRecords.value = yearRes.status === 'fulfilled' && Array.isArray(yearRes.value) ? yearRes.value.filter((x): x is FinMonthRecord => x != null) : []
 
-  // [MR-SAVE] 诊断日志：记录数据加载结果（tplRes 若 rejected 说明模板项加载失败，保存按钮不会渲染）
-  console.log('[MR-SAVE] fetchData 结果:',
+  // [MR-SAVE] 调试日志（默认关闭）：记录数据加载结果，排查模板项加载失败时可用
+  debugLog('[MR-SAVE] fetchData 结果:',
     'templateItems=', templateItems.value.length,
     'existingRecords=', existingRecords.value.length,
     'tplRes=', tplRes.status, tplRes.status === 'rejected' ? String(tplRes.reason) : '',
@@ -253,8 +254,8 @@ const confirmSwitchMonth = () => {
 // ---- 保存 ----
 const handleSave = async () => {
   saving.value = true
-  // [MR-SAVE] 入口日志：确认按钮点击事件生效，记录模板项数量与当前输入值
-  console.log('[MR-SAVE] handleSave 被调用, templateItems.length=', templateItems.value.length, 'itemValues=', JSON.stringify(itemValues.value))
+  // [MR-SAVE] 入口调试日志（默认关闭）
+  debugLog('[MR-SAVE] handleSave 被调用, templateItems.length=', templateItems.value.length, 'itemValues=', JSON.stringify(itemValues.value))
   try {
     // 后端 updateMonthItem 会在同一事务内按 id 有无自动执行「更新已有项 / 插入新增项」
     // （Rust: fin_month_item_record.rs 的 update 分支；Java: insertOrUpdateSelective），
@@ -264,11 +265,9 @@ const handleSave = async () => {
     for (const item of templateItems.value) {
       if (!item || !item.id) continue
       const raw = itemValues.value[item.id]
-      // [MR-SAVE] 逐项日志：记录每个模板项的输入原始值与校验结果
-      console.log('[MR-SAVE] 遍历项 id=', item.id, 'itemName=', item.itemName, 'raw=', JSON.stringify(raw), 'isValid=', isValidAmount(raw))
       // B8：拦截负数 / 科学计数法等非法输入，不静默钳制，明确提示用户修正
       if (!isValidAmount(raw)) {
-        console.warn('[MR-SAVE] 金额校验未通过，中止本次保存')
+        debugWarn('[MR-SAVE] 金额校验未通过，中止本次保存')
         Snackbar.warning(`「${item.itemName || '记账项'}」的金额格式不正确，请输入非负数`)
         return
       }
@@ -286,8 +285,8 @@ const handleSave = async () => {
       itemList.push(record)
     }
 
-    // [MR-SAVE] itemList 构建结果：若为 0 说明所有项被跳过（无 id 或校验未过）
-    console.log('[MR-SAVE] itemList 构建完成 length=', itemList.length, JSON.stringify(itemList))
+    // [MR-SAVE] 调试日志：itemList 为 0 说明所有项被跳过（无 id 或校验未过）
+    debugLog('[MR-SAVE] itemList 构建完成 length=', itemList.length, JSON.stringify(itemList))
 
     if (itemList.length === 0) {
       Snackbar.warning('没有可保存的记账项')
@@ -295,7 +294,7 @@ const handleSave = async () => {
     }
 
     // 单次请求完成整月保存，note 只随本次请求提交一次
-    console.log('[MR-SAVE] 即将调用 updateMonthItem, bookId=', JSON.stringify(bookId), 'year=', currentYear.value, 'month=', currentMonth.value)
+    debugLog('[MR-SAVE] 即将调用 updateMonthItem, bookId=', JSON.stringify(bookId), 'year=', currentYear.value, 'month=', currentMonth.value)
     const saveRes = await updateMonthItem({
       bookId,
       year: currentYear.value,
@@ -303,7 +302,7 @@ const handleSave = async () => {
       itemList,
       note: note.value,
     })
-    console.log('[MR-SAVE] updateMonthItem 返回:', JSON.stringify(saveRes))
+    debugLog('[MR-SAVE] updateMonthItem 返回:', JSON.stringify(saveRes))
 
     Snackbar.success('保存成功')
     // 刷新数据

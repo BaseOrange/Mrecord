@@ -57,7 +57,8 @@ pub async fn operate_log(
     let content = String::from_utf8_lossy(&body_bytes).to_string();
     let request_params = mask_request_body(&content);
 
-    tracing::info!(
+    // 逐请求日志默认不输出（debug 级别），避免生产环境刷屏；RUST_LOG=debug 可打开
+    tracing::debug!(
         method = %method,
         path = %path,
         client_ip = %client_ip,
@@ -92,7 +93,7 @@ pub async fn operate_log(
     } else if status.is_client_error() {
         tracing::warn!(method = %method, path = %path, status = %status, elapsed_ms, "接口请求参数或客户端错误");
     } else {
-        tracing::info!(method = %method, path = %path, status = %status, elapsed_ms, "接口请求处理完成");
+        tracing::debug!(method = %method, path = %path, status = %status, elapsed_ms, "接口请求处理完成");
     }
     response
 }

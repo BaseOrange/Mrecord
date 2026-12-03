@@ -230,6 +230,8 @@ yarn typecheck
 
 > 前端产物**同时**是两个后端的输入：Rust 版经 `include_dir!` 在编译期内嵌，Java 版则需将构建产物放入 `mrecord-java/src/main/resources/static/`（仓库已提交一份构建好的产物）。
 
+> 前端调试日志（如 `[MR-SAVE]`）默认只在开发环境输出；生产排查时在浏览器控制台执行 `localStorage.setItem('MRECORD_DEBUG', '1')` 并刷新即可打开，排查完执行 `localStorage.removeItem('MRECORD_DEBUG')` 关闭。
+
 #### Rust 后端
 
 > 前端产物在**编译期**内嵌进 Rust 二进制（`include_dir!`），因此构建后端前必须先构建前端：

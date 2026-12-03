@@ -85,10 +85,12 @@ pub struct AppState {
 
 #[tokio::main]
 async fn main() {
+    // 默认只输出 info 及以上；逐请求日志在 middleware::log 中降为 debug，
+    // 需要排查时用 RUST_LOG=debug（或 mrecord_rust=debug）临时打开。
     tracing_subscriber::fmt()
         .with_env_filter(
             tracing_subscriber::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| "mrecord_rust=info,tower_http=info".into()),
+                .unwrap_or_else(|_| "mrecord_rust=info".into()),
         )
         .init();
 
