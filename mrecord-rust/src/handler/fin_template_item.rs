@@ -939,7 +939,10 @@ mod tests {
         .await
         .expect_err("不存在的模板项应返回 14301");
 
-        assert!(matches!(err, AppError::ResCode(ResCode::FinItemTempNotExist)));
+        assert!(matches!(
+            err,
+            AppError::ResCode(ResCode::FinItemTempNotExist)
+        ));
     }
 
     /// 【有意收紧】不能删除他人账簿的模板项（Java 无归属校验 → IDOR）。

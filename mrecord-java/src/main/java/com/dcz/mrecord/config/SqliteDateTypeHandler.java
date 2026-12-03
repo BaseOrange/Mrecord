@@ -82,7 +82,13 @@ public class SqliteDateTypeHandler extends BaseTypeHandler<Date> {
             if (value.chars().allMatch(Character::isDigit)) {
                 return new Date(Long.parseLong(value));
             }
-            LocalDateTime ldt = LocalDateTime.parse(value, FORMATTER);
+            // 兼容小数秒（Rust 端可能写入 "2026-12-03 10:23:39.531257"）。
+            String normalized = value;
+            int dot = normalized.lastIndexOf('.');
+            if (dot > 0) {
+                normalized = normalized.substring(0, dot);
+            }
+            LocalDateTime ldt = LocalDateTime.parse(normalized, FORMATTER);
             return Date.from(ldt.atZone(ZONE).toInstant());
         } catch (Exception e) {
             throw new IllegalArgumentException("Failed to parse date: " + value, e);

@@ -12,7 +12,7 @@
 //! 生产与容器构建都会先执行前端构建（见 Dockerfile builder 阶段），占位页
 //! 永远不会进入正式制品。
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 fn main() {
     let manifest_dir = std::env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR 未设置");
@@ -45,6 +45,80 @@ fn main() {
         "cargo:rustc-env=BUILD_TIME={}",
         chrono::Utc::now().format("%Y-%m-%d %H:%M:%S UTC")
     );
+
+    generate_migration_registry(Path::new(&manifest_dir));
+}
+
+/// 扫描 `migrations/V{n}__描述.sql`，生成 `$OUT_DIR/migrations.rs`。
+///
+/// 生成的文件只包含「版本号 → `include_str!`」的注册表，SQL 全部留在独立文件中；
+/// 新增迁移只需新增 SQL 文件，无需改动 Rust 代码。文件名约定：
+/// `V{版本号}__{描述}.sql`，版本号从 2 开始、连续递增（1 是基线，对应 schema.sql）。
+fn generate_migration_registry(manifest_dir: &Path) {
+    let migrations_dir = manifest_dir.join("migrations");
+    println!("cargo:rerun-if-changed=migrations");
+
+    let mut migrations: Vec<(i64, PathBuf)> = Vec::new();
+    if migrations_dir.is_dir() {
+        for entry in std::fs::read_dir(&migrations_dir).expect("读取 migrations/ 目录失败") {
+            let path = entry.expect("读取 migrations/ 目录项失败").path();
+            if path.extension().and_then(|ext| ext.to_str()) != Some("sql") {
+                continue;
+            }
+            let file_name = path
+                .file_name()
+                .and_then(|name| name.to_str())
+                .expect("迁移文件名必须是合法 UTF-8");
+            let Some(version) = parse_migration_version(file_name) else {
+                panic!("迁移文件命名不符合 V{{n}}__描述.sql：{file_name}");
+            };
+            if version < 2 {
+                panic!("迁移版本号必须从 2 开始（1 是基线）：{file_name}");
+            }
+            migrations.push((version, path));
+        }
+    }
+
+    migrations.sort_by_key(|(version, _)| *version);
+    for (index, (version, path)) in migrations.iter().enumerate() {
+        let expected = 2 + index as i64;
+        if *version != expected {
+            panic!(
+                "迁移版本号必须从 2 开始连续递增：期望 V{expected}__*.sql，实际为 {}",
+                path.display()
+            );
+        }
+    }
+
+    let latest_version = migrations.last().map(|(version, _)| *version).unwrap_or(1);
+
+    let mut generated = String::new();
+    generated.push_str("// 由 build.rs 根据 migrations/V{n}__描述.sql 自动生成，请勿手改。\n");
+    generated.push_str("pub static MIGRATIONS: &[Migration] = &[\n");
+    for (version, path) in &migrations {
+        let path = path.to_string_lossy();
+        generated.push_str(&format!(
+            "    Migration {{ version: {version}, sql: include_str!({path:?}) }},\n"
+        ));
+    }
+    generated.push_str("];\n");
+    generated.push_str(&format!(
+        "pub const LATEST_VERSION: i64 = {latest_version};\n"
+    ));
+
+    let out_dir = std::env::var("OUT_DIR").expect("OUT_DIR 未设置");
+    std::fs::write(Path::new(&out_dir).join("migrations.rs"), generated)
+        .expect("写入 migrations.rs 失败");
+}
+
+/// 从 `V{n}__描述.sql` 中解析版本号。
+fn parse_migration_version(file_name: &str) -> Option<i64> {
+    let rest = file_name.strip_prefix('V')?;
+    let (version, description) = rest.split_once("__")?;
+    if description.is_empty() || !description.ends_with(".sql") {
+        return None;
+    }
+    version.parse().ok()
 }
 
 /// 获取工具链版本字符串（`rustc --version` 的首行输出）

@@ -151,7 +151,16 @@ COMMIT;
 
 /// 建立 SQLite 连接并执行与 Java 项目一致的 schema.sql 初始化脚本。
 pub async fn connect() -> DatabaseConnection {
-    let db_url = "sqlite://data.db?mode=rwc";
+    connect_with_url("sqlite://data.db?mode=rwc").await
+}
+
+/// 与 [`connect`] 相同，但允许指定数据库 URL（供单元测试使用临时库）。
+///
+/// 启动顺序（与 Java 端 `SchemaMigrationInitializer` 保持一致）：
+/// 1. 执行 `schema.sql`（全部 `CREATE TABLE IF NOT EXISTS`，对老库只补缺失表）；
+/// 2. 归一化历史金额列（TEXT → REAL）；
+/// 3. 执行 schema 版本迁移（见 [`crate::migration`]）。
+pub(crate) async fn connect_with_url(db_url: &str) -> DatabaseConnection {
     let conn = Database::connect(db_url)
         .await
         .expect("Failed to connect to database");
@@ -161,6 +170,10 @@ pub async fn connect() -> DatabaseConnection {
         .expect("Failed to initialize database schema");
 
     patch_money_column_types(&conn).await;
+
+    crate::migration::run(&conn)
+        .await
+        .expect("Failed to initialize database schema version");
 
     conn
 }
@@ -203,4 +216,107 @@ async fn is_money_schema_patch_required(conn: &DatabaseConnection) -> bool {
         row.name.eq_ignore_ascii_case("MR_ITEM_VALUE")
             && row.column_type.eq_ignore_ascii_case("TEXT")
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp_db_url() -> (String, std::path::PathBuf) {
+        let path =
+            std::env::temp_dir().join(format!("mrecord_db_test_{}.db", uuid::Uuid::new_v4()));
+        (format!("sqlite://{}?mode=rwc", path.display()), path)
+    }
+
+    async fn cleanup(path: &std::path::Path) {
+        for suffix in ["", "-wal", "-shm"] {
+            let file = format!("{}{}", path.display(), suffix);
+            let _ = tokio::fs::remove_file(file).await;
+        }
+    }
+
+    async fn schema_version(conn: &DatabaseConnection) -> i64 {
+        let row = conn
+            .query_one_raw(Statement::from_string(
+                DbBackend::Sqlite,
+                "SELECT VERSION FROM SYS_SCHEMA_VERSION WHERE ID = 1",
+            ))
+            .await
+            .expect("query schema version")
+            .expect("schema version row");
+        row.try_get("", "VERSION").expect("decode version")
+    }
+
+    /// 全新数据库：schema.sql 建表后直接标记为基线版本，金额列为 REAL。
+    #[tokio::test]
+    async fn initializes_fresh_database_at_baseline() {
+        let (url, path) = temp_db_url();
+
+        let conn = connect_with_url(&url).await;
+        assert_eq!(
+            schema_version(&conn).await,
+            crate::migration::BASELINE_VERSION
+        );
+        assert!(!is_money_schema_patch_required(&conn).await);
+        conn.close().await.expect("close");
+
+        // 重复启动保持幂等。
+        let conn = connect_with_url(&url).await;
+        assert_eq!(
+            schema_version(&conn).await,
+            crate::migration::BASELINE_VERSION
+        );
+        conn.close().await.expect("close");
+
+        cleanup(&path).await;
+    }
+
+    /// v2.2.1 老库（金额列 TEXT）：启动时先归一化为 REAL，再标记基线版本，数据不丢。
+    #[tokio::test]
+    async fn upgrades_legacy_text_money_database() {
+        let (url, path) = temp_db_url();
+
+        let legacy = Database::connect(&url).await.expect("connect legacy");
+        let legacy_schema = include_str!("../schema.sql").replace("REAL", "TEXT");
+        legacy
+            .execute_unprepared(&legacy_schema)
+            .await
+            .expect("create legacy schema");
+        legacy
+            .execute_unprepared(
+                "INSERT INTO FIN_MONTH_ITEM_RECORD \
+                 (MR_ID, MR_YEAR, MR_MONTH, MR_BOOK_ID, MR_TEMPLATE_ITEM_ID, MR_ITEM_VALUE, \
+                  MR_CREATE_BY, MR_CREATE_TIME, MR_IS_DELETED) \
+                 VALUES ('item-1', 2026, 11, 'book-1', 'tpl-1', '123.45', \
+                         'tester', '2026-11-30 10:00:00', 0)",
+            )
+            .await
+            .expect("insert legacy row");
+        assert!(is_money_schema_patch_required(&legacy).await);
+        legacy.close().await.expect("close legacy");
+
+        let conn = connect_with_url(&url).await;
+        assert_eq!(
+            schema_version(&conn).await,
+            crate::migration::BASELINE_VERSION
+        );
+        assert!(
+            !is_money_schema_patch_required(&conn).await,
+            "启动后金额列应为 REAL"
+        );
+
+        let row = conn
+            .query_one_raw(Statement::from_string(
+                DbBackend::Sqlite,
+                "SELECT MR_ITEM_VALUE FROM FIN_MONTH_ITEM_RECORD WHERE MR_ID = 'item-1'",
+            ))
+            .await
+            .expect("query legacy row")
+            .expect("legacy row exists");
+        let value: f64 = row.try_get("", "MR_ITEM_VALUE").expect("decode money");
+        assert!((value - 123.45).abs() < f64::EPSILON, "金额应原样保留");
+
+        conn.close().await.expect("close");
+        cleanup(&path).await;
+    }
 }

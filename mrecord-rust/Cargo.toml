@@ -25,6 +25,8 @@ rust_decimal = { version = "1", features = ["serde-float"] }
 # 用户模块所需依赖
 # bcrypt: 密码哈希（对应 Java BCrypt）
 bcrypt = "0.19"
+# sha2: 迁移 SQL 校验和（与 Java MessageDigest SHA-256 保持一致）
+sha2 = "0.10.9"
 # jsonwebtoken: JWT 生成与解析（对应 Java io.jsonwebtoken）
 # v11 起必须显式选择 crypto backend（`rust_crypto`），否则运行时 panic
 jsonwebtoken = { version = "11", features = ["rust_crypto"] }

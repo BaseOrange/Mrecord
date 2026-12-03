@@ -6,6 +6,7 @@ mod entity;
 mod error;
 mod handler;
 mod middleware;
+mod migration;
 mod model;
 mod router;
 mod service;

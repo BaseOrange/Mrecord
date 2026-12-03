@@ -3,7 +3,10 @@
 //! 对应 Java 中各 `@RestController` 的 `@RequestMapping`。
 //! 所有路由集中在此处注册，方便统一查阅。
 
-use axum::{Router, middleware, routing::{get, post}};
+use axum::{
+    Router, middleware,
+    routing::{get, post},
+};
 
 use crate::{AppState, handler};
 
