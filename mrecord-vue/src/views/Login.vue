@@ -108,7 +108,7 @@ const showAgreement = ref(false)
             v-model="email"
             type="email"
             placeholder="邮箱"
-            class="auth-input"
+            class="auth-input auth-input--email"
             autocomplete="email"
           />
         </div>

@@ -1,6 +1,19 @@
 <script setup lang="ts">
+import { computed } from 'vue'
+import { useThemeStore } from '@/stores/theme'
 import loginBg from '@/assets/login_bg.png'
+import loginBg2x from '@/assets/login_bg@2x.webp'
+import loginBgDark from '@/assets/login_bg_dark.webp'
+import loginBgDark2x from '@/assets/login_bg_dark@2x.webp'
 import appIcon from '@/../public/app-icon.svg'
+
+/* 原图是白底渲染稿：浅色下直接当水印没问题，深色下白底会糊成一块灰雾。
+   深色改用预先抠好的 alpha 版本（白底转透明，只留橙色书体与投影），
+   所以能开到大不透明度，一眼就能看见，又不会露出方形底色。 */
+const themeStore = useThemeStore()
+const isDark = computed(() => themeStore.resolved === 'dark')
+const bgSrc = computed(() => (isDark.value ? loginBgDark : loginBg))
+const bgSrcset = computed(() => `${isDark.value ? loginBgDark2x : loginBg2x} 2x`)
 
 </script>
 
@@ -10,9 +23,12 @@ import appIcon from '@/../public/app-icon.svg'
       <div class="bg-glow bg-glow--top"></div>
       <div class="bg-glow bg-glow--bottom"></div>
       <div class="bg-icon-wrapper">
-        <img :src="loginBg" alt="月衡" class="bg-icon" />
+        <img :src="bgSrc" :srcset="bgSrcset" alt="月衡" class="bg-icon" />
       </div>
+      <!-- 顶部渐隐：书稿顶部纹理不压在品牌字上 -->
+      <div class="bg-scrim"></div>
     </div>
+
 
     <div class="auth-container">
       <div class="brand">
@@ -79,15 +95,39 @@ import appIcon from '@/../public/app-icon.svg'
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%);
-  width: 420px;
-  height: 420px;
-  opacity: 0.08;
+  /* 与 login_bg.png 同比例（761×584），保证遮罩椭圆正好贴合图片四边 */
+  width: 680px;
+  aspect-ratio: 761 / 584;
+  opacity: 0.22;
+  /* 浅色画布上，白底图用 multiply 混合：白色区域与画布色相乘后“消失”，
+     书本的橙色/灰色才真正显出来；配 low opacity 当水印 */
+  mix-blend-mode: multiply;
+  /* 图片自带不透明浅色底，直接铺在深色画布上会露出一个灰方块（硬边）；
+     径向遮罩把四周羽化掉，只保留中间的书本形体 */
+  -webkit-mask-image: radial-gradient(closest-side, #000 60%, rgba(0, 0, 0, 0.92) 80%, transparent 100%);
+  mask-image: radial-gradient(closest-side, #000 60%, rgba(0, 0, 0, 0.92) 80%, transparent 100%);
+  transition: opacity 0.3s ease;
+}
+
+html[data-theme='dark'] .bg-icon-wrapper {
+  /* login_bg_dark.webp 已抠掉白底并统一成品牌橙双色调（原渲染稿的青绿描边
+     在深色高不透明度下会发绿，直接在图层面处理掉），这里只需给足不透明度 */
+  opacity: 0.62;
+  -webkit-mask-image: radial-gradient(closest-side, #000 78%, rgba(0, 0, 0, 0.85) 92%, transparent 100%);
+  mask-image: radial-gradient(closest-side, #000 78%, rgba(0, 0, 0, 0.85) 92%, transparent 100%);
 }
 
 .bg-icon {
   width: 100%;
   height: 100%;
   object-fit: contain;
+}
+
+/* 顶部渐隐到画布色，避免书本纹理压在“月衡 / 逐月记账”上影响可读性 */
+.bg-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to bottom, var(--bg-canvas) 2%, transparent 46%);
 }
 
 .auth-container {
@@ -233,6 +273,23 @@ import appIcon from '@/../public/app-icon.svg'
 .auth-input::placeholder {
   color: var(--text-quaternary);
   font-weight: 400;
+}
+
+/* 自动填充（Safari/Chrome）：浏览器会用白底或亮黄底覆盖输入框，
+   深色模式下尤其刺眼；用 inset 阴影重绘底色并锁定文字色 */
+.auth-input:-webkit-autofill,
+.auth-input:-webkit-autofill:hover,
+.auth-input:-webkit-autofill:focus,
+.auth-input:-webkit-autofill:active {
+  -webkit-text-fill-color: var(--text-primary);
+  -webkit-box-shadow: 0 0 0 100px var(--bg-surface-2) inset;
+  caret-color: var(--text-primary);
+  transition: background-color 9999s ease-out 0s;
+}
+
+/* Safari 会在邮箱框右侧叠一枚「自动填充」按钮，给文字留出余量避免压字 */
+.auth-input--email {
+  padding-right: 30px;
 }
 
 .auth-eye-btn {

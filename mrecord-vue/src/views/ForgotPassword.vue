@@ -64,7 +64,7 @@ const goLogin = () => {
               v-model="email"
               type="email"
               placeholder="注册邮箱"
-              class="auth-input"
+              class="auth-input auth-input--email"
               autocomplete="email"
               @keydown.enter="onSubmit"
             />

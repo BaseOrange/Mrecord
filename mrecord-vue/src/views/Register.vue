@@ -97,7 +97,7 @@ const goLogin = () => {
               v-model="email"
               type="email"
               placeholder="邮箱（用于登录和激活）"
-              class="auth-input"
+              class="auth-input auth-input--email"
               autocomplete="email"
             />
           </div>
