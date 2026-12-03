@@ -49,6 +49,38 @@ interface Result<T = unknown> {
 // 业务成功码
 const SUCCESS_CODE = '00000'
 
+// 登录态失效的业务码：
+// - '401'：历史约定，Java 拦截器也会直接返回 HTTP 401
+// - '11003'：Java/Rust 统一响应体里的 LOGIN_EXPIR（HTTP 200 + 该业务码）
+// 只认明确码，不做 message 关键词匹配，避免误踢正常业务提示（B10）。
+const AUTH_EXPIRED_CODES = new Set(['401', '11003'])
+
+// 并发请求同时失效时，只提示、只跳转一次
+let authExpiredHandling = false
+
+/** 是否已经在登录页（网关模式下路径带 BASE_URL 前缀，末尾可能带斜杠） */
+function isOnLoginPage(): boolean {
+    const normalize = (path: string) => path.replace(/\/+$/, '')
+    return normalize(window.location.pathname) === normalize(`${import.meta.env.BASE_URL}login`)
+}
+
+/**
+ * 登录态失效统一处理：清理本地登录信息、提示一次并回到登录页。
+ *
+ * 后端可能以 HTTP 401（Java 拦截器）或业务码 11003（统一响应体）告知过期，
+ * 两条路径都必须走到这里，否则用户只会看到「登录过期」提示却停留在原页面。
+ */
+function handleAuthExpired(message?: string) {
+    if (authExpiredHandling) return
+    authExpiredHandling = true
+    useUserStore().logout()
+    Snackbar.error(message || '登录已过期，请重新登录')
+    if (!isOnLoginPage()) {
+        // 网关模式下路由挂在 BASE_URL 前缀下，跳转要带上前缀
+        window.location.href = `${import.meta.env.BASE_URL}login`
+    }
+}
+
 // 携带业务错误码的错误类型（供调用方按 code 分支处理，如登录页识别注销冷静期）
 export interface BusinessError extends Error {
     code?: string
@@ -65,13 +97,12 @@ request.interceptors.response.use(
         const res = response.data
         // 业务失败：弹出错误提示并 reject
         if (res.code !== SUCCESS_CODE) {
-            // B10：只认 code === '401'，不再用 message 关键词匹配——
+            // B10：只认明确的登录失效码，不再用 message 关键词匹配——
             // 含「登录」「token」字样的业务提示（如「请登录」「token 无效」）会把用户误踢下线
-            if (res.code === '401') {
-                useUserStore().logout()
-                // 网关模式下路由挂在 BASE_URL 前缀下，跳转要带上前缀
-                window.location.href = `${import.meta.env.BASE_URL}login`
-                return Promise.reject(new Error(res.message || '登录已过期，请重新登录'))
+            if (AUTH_EXPIRED_CODES.has(res.code)) {
+                const message = res.message || '登录已过期，请重新登录'
+                handleAuthExpired(message)
+                return Promise.reject(new Error(message))
             }
             const error = new Error(res.message || '请求失败') as BusinessError
             error.code = res.code
@@ -90,19 +121,25 @@ request.interceptors.response.use(
     },
     (error: AxiosError) => {
         const {response} = error
+
+        // 登录态失效：HTTP 401（Java 拦截器 / 网关）与上面的业务码 11003 走同一套处理，
+        // 确保清除登录态并跳回登录页，而不是只弹一条提示。
+        if (response?.status === 401) {
+            handleAuthExpired('登录已过期，请重新登录')
+            pushErrorLog({
+                type: 'http',
+                message: '登录已过期，请重新登录',
+                source: buildRequestUrl(error.config),
+                detail: 'HTTP 401',
+            })
+            return Promise.reject(error)
+        }
+
         let message = '网络错误，请稍后重试'
 
         if (response) {
             const status = response.status
             switch (status) {
-                case 401:
-                    message = '登录已过期，请重新登录'
-                    useUserStore().logout()
-                    // 避免在登录页面重复跳转；网关模式下登录页带 BASE_URL 前缀
-                    if (!window.location.pathname.endsWith('/login')) {
-                        window.location.href = `${import.meta.env.BASE_URL}login`
-                    }
-                    break
                 case 403:
                     message = '没有权限访问'
                     break
