@@ -88,6 +88,96 @@ pub struct MonthItemEntry {
     pub month: Option<i32>,
 }
 
+/// 历史数据导入请求（MR-08）
+///
+/// 对应 Java 无（Rust 新增能力）。前端解析 CSV 并完成账户映射后一次性提交，
+/// 后端在单事务内创建缺失模板项、写入各月明细并重算月度汇总。
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportHistoryDto {
+    /// 目标账簿 ID
+    pub book_id: String,
+    /// 冲突策略：skip 跳过已有月份，overwrite 覆盖已有月份
+    pub policy: String,
+    /// CSV 明细行（长表）
+    pub rows: Vec<ImportHistoryRow>,
+    /// CSV 账户名到模板项的映射
+    pub mappings: Vec<ImportHistoryMapping>,
+}
+
+/// 历史数据导入明细行
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportHistoryRow {
+    /// CSV 行号（用于报错定位，可选）
+    #[serde(default)]
+    pub line: Option<usize>,
+    /// 年份
+    pub year: i32,
+    /// 月份 1-12
+    pub month: i32,
+    /// CSV 中的账户名
+    pub source_name: String,
+    /// 金额
+    #[serde(
+        default,
+        deserialize_with = "deserialize_optional_decimal_from_number_or_string"
+    )]
+    pub value: Option<Decimal>,
+    /// 备注（同一月份取第一个非空值）
+    #[serde(default)]
+    pub note: Option<String>,
+}
+
+/// 历史数据导入的账户映射
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportHistoryMapping {
+    /// CSV 中的账户名
+    pub source_name: String,
+    /// 映射到已有模板项时传 ID
+    #[serde(default)]
+    pub template_item_id: Option<String>,
+    /// 新建模板项时传名称
+    #[serde(default)]
+    pub new_item_name: Option<String>,
+    /// 新建模板项类型：-1 负债，0 仅记录，1 资产
+    #[serde(default)]
+    pub new_item_type: Option<i32>,
+}
+
+/// 历史数据导入结果
+#[derive(Serialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportHistoryResult {
+    /// 涉及月份总数
+    pub total_months: usize,
+    /// 实际导入月份数
+    pub imported_months: usize,
+    /// 因已存在而跳过的月份（yyyy-MM）
+    pub skipped_months: Vec<String>,
+    /// 新建模板项数量
+    pub created_items: usize,
+    /// 写入明细行数
+    pub row_count: usize,
+    /// 各月份处理结果
+    pub months: Vec<ImportMonthResult>,
+}
+
+/// 单个月份的导入结果
+#[derive(Serialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportMonthResult {
+    /// 年份
+    pub year: i32,
+    /// 月份
+    pub month: i32,
+    /// imported / skipped
+    pub status: String,
+    /// 该月写入行数
+    pub row_count: usize,
+}
+
 /// 创建 / 复制账本模板项请求
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]

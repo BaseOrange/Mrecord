@@ -111,6 +111,10 @@ pub fn build(state: AppState) -> Router {
             "/monthItem/queryAll",
             post(handler::fin_month_item_record::query_all),
         )
+        .route(
+            "/monthItem/importHistory",
+            post(handler::history_import::import_history),
+        )
         // ==================== 导出任务模块 ====================
         // 对应 Java: ExportTaskController（@RequestMapping("/exportTask")）
         .route("/exportTask/export", post(handler::sys_export_task::export))

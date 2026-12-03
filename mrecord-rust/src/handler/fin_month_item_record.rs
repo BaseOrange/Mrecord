@@ -51,7 +51,7 @@ fn param_err(msg: impl Into<String>) -> AppError {
 /// 账簿ID 非空（`checkBookId`），查询时不带 `userId` 过滤，任意登录用户猜对 `bookId`
 /// 即可读取他人数据（IDOR 越权读取）。Rust 要求账簿必须属于当前登录用户，否则返回
 /// `FinBookNotFound`。
-async fn check_book_ownership<C>(
+pub(crate) async fn check_book_ownership<C>(
     db: &C,
     book_id: &str,
     user_id: &str,
@@ -184,7 +184,7 @@ fn validate_item_entry(
 }
 
 /// 月度汇总计算结果。
-struct CalculatedMonthRecord {
+pub(crate) struct CalculatedMonthRecord {
     total_asset: Decimal,
     total_liability: Decimal,
     net_asset: Decimal,
@@ -193,7 +193,7 @@ struct CalculatedMonthRecord {
 }
 
 /// 计算月度汇总数据。
-async fn calculate_month_record_data<C>(
+pub(crate) async fn calculate_month_record_data<C>(
     db: &C,
     book_id: &str,
     year: i32,
@@ -271,7 +271,7 @@ where
 /// `(MR_BOOK_ID, MR_YEAR, MR_MONTH, MR_IS_DELETED)` 唯一索引——从 Java 迁移过来的历史
 /// 数据可能已含重复行，建唯一索引会导致启动时 `CREATE UNIQUE INDEX` 失败。若将来确认
 /// 数据已无重复且需要更强的并发保证，可再补唯一索引并保留本 upsert 作为应用层首选路径。
-async fn upsert_month_record<C>(
+pub(crate) async fn upsert_month_record<C>(
     db: &C,
     book_id: &str,
     year: i32,
@@ -333,7 +333,7 @@ where
 /// - **只要汇总记录存在就更新，不要求其明细仍然存在**：明细被删除时 Java 仍以已存在的净资产
 ///   为基准更新 MoM/YoY，故此处不再查询下月/明年同月的明细（原先的 `!next_items.is_empty()`
 ///   跳过逻辑已移除）。
-async fn recalculate_related_months<C>(
+pub(crate) async fn recalculate_related_months<C>(
     db: &C,
     book_id: &str,
     year: i32,

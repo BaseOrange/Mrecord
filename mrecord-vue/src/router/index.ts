@@ -45,6 +45,12 @@ const router = createRouter({
                     meta: {title: '数据导出'}
                 },
                 {
+                    path: 'import',
+                    name: 'Import',
+                    component: () => import('@/views/ImportPage.vue'),
+                    meta: {title: '历史数据导入'}
+                },
+                {
                     path: 'profile',
                     name: 'Profile',
                     component: () => import('@/views/ProfilePage.vue'),
