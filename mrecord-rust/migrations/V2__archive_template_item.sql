@@ -1,0 +1,3 @@
+-- MR-02 账户归档：0 正常，1 已归档。
+-- 归档项保留历史月度明细与统计，仅从新月份的记账表单中隐藏。
+ALTER TABLE FIN_TEMPLATE_ITEM ADD COLUMN MR_ARCHIVED INTEGER NOT NULL DEFAULT 0;

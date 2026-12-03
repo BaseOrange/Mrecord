@@ -247,7 +247,7 @@ mod tests {
         row.try_get("", "VERSION").expect("decode version")
     }
 
-    /// 全新数据库：schema.sql 建表后直接标记为基线版本，金额列为 REAL。
+    /// 全新数据库：schema.sql 建表后执行全部迁移到最新版本，金额列为 REAL。
     #[tokio::test]
     async fn initializes_fresh_database_at_baseline() {
         let (url, path) = temp_db_url();
@@ -255,7 +255,7 @@ mod tests {
         let conn = connect_with_url(&url).await;
         assert_eq!(
             schema_version(&conn).await,
-            crate::migration::BASELINE_VERSION
+            crate::migration::LATEST_VERSION
         );
         assert!(!is_money_schema_patch_required(&conn).await);
         conn.close().await.expect("close");
@@ -264,14 +264,14 @@ mod tests {
         let conn = connect_with_url(&url).await;
         assert_eq!(
             schema_version(&conn).await,
-            crate::migration::BASELINE_VERSION
+            crate::migration::LATEST_VERSION
         );
         conn.close().await.expect("close");
 
         cleanup(&path).await;
     }
 
-    /// v2.2.1 老库（金额列 TEXT）：启动时先归一化为 REAL，再标记基线版本，数据不丢。
+    /// v2.2.1 老库（金额列 TEXT）：启动时先归一化为 REAL，再执行迁移到最新版本，数据不丢。
     #[tokio::test]
     async fn upgrades_legacy_text_money_database() {
         let (url, path) = temp_db_url();
@@ -298,7 +298,7 @@ mod tests {
         let conn = connect_with_url(&url).await;
         assert_eq!(
             schema_version(&conn).await,
-            crate::migration::BASELINE_VERSION
+            crate::migration::LATEST_VERSION
         );
         assert!(
             !is_money_schema_patch_required(&conn).await,

@@ -15,6 +15,8 @@ export interface FinTemplateItem extends BaseEntity {
     icon?: string
     /** 展示排序号，数值越小越靠前 */
     sort?: string
+    /** 归档标识：0 正常，1 已归档（归档项不出现在新月份的记账表单） */
+    archived?: number
 }
 
 /** 创建/更新/复制/查询模板项传参 */
@@ -25,6 +27,16 @@ export interface SaveTempItemParams {
     oldBookId?: string
     /** 账本模板项列表 */
     itemList?: FinTemplateItem[]
+}
+
+/** 归档 / 恢复模板项传参 */
+export interface ArchiveTempItemParams {
+    /** 账簿ID */
+    bookId?: string
+    /** 模板项ID */
+    templateItemId?: string
+    /** true 归档，false 恢复 */
+    archived?: boolean
 }
 
 /** 删除模板项传参 */
@@ -50,6 +62,11 @@ export function updateTempItem(data: SaveTempItemParams) {
 /** 复制账本模板项 */
 export function copyTempItem(data: SaveTempItemParams) {
     return post<FinTemplateItem[]>('/tempItem/copy', data)
+}
+
+/** 归档 / 恢复账本模板项 */
+export function archiveTempItem(data: ArchiveTempItemParams) {
+    return post<FinTemplateItem>('/tempItem/archive', data)
 }
 
 /** 查询账本模板项列表 */

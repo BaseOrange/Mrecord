@@ -22,7 +22,10 @@ use crate::{
         },
     },
     error::AppError,
-    model::finance::{DeleteTempItemDto, FinTempItemDto, TemplateItemEntry, TemplateItemResponse},
+    model::finance::{
+        ArchiveTempItemDto, DeleteTempItemDto, FinTempItemDto, TemplateItemEntry,
+        TemplateItemResponse,
+    },
 };
 
 /// 构造参数错误业务异常。
@@ -156,6 +159,7 @@ pub async fn create(
             item_type: Set(item_type),
             icon: Set(item.icon),
             sort: Set(item.sort),
+            archived: Set(0),
             create_by: Set(Some(user_id.clone())),
             create_time: Set(chrono::Utc::now().naive_utc()),
             ..Default::default()
@@ -256,6 +260,7 @@ pub async fn update(
                     item_type: Set(item_type),
                     icon: Set(item.icon),
                     sort: Set(item.sort),
+                    archived: Set(0),
                     create_by: Set(Some(user_id.clone())),
                     create_time: Set(chrono::Utc::now().naive_utc()),
                     ..Default::default()
@@ -315,6 +320,7 @@ pub async fn copy(
             item_type: Set(item.item_type),
             icon: Set(item.icon),
             sort: Set(item.sort),
+            archived: Set(0),
             create_by: Set(Some(user_id.clone())),
             create_time: Set(chrono::Utc::now().naive_utc()),
             ..Default::default()
@@ -325,6 +331,46 @@ pub async fn copy(
     }
 
     Ok(Json(ApiResponse::success(result)))
+}
+
+/// 归档 / 恢复账本模板项：`POST /tempItem/archive`
+///
+/// 【MR-02】归档只改 `MR_ARCHIVED` 标记，不删除模板项、不动历史月度明细；
+/// 记账页只过滤展示，历史月份与统计仍按原记录计算。恢复即把标记改回 0。
+///
+/// 【有意收紧】与 delete 一样校验账簿归属与模板项归属（Java 无归档能力）。
+pub async fn archive(
+    AuthUser(user_id): AuthUser,
+    State(state): State<AppState>,
+    Json(params): Json<ArchiveTempItemDto>,
+) -> Result<Json<ApiResponse<TemplateItemResponse>>, AppError> {
+    let book_id = params.book_id.trim();
+    if book_id.is_empty() {
+        return Err(param_err("账簿ID不能为空"));
+    }
+    let template_item_id = params.template_item_id.trim();
+    if template_item_id.is_empty() {
+        return Err(param_err("账目模板项ID不能为空"));
+    }
+
+    let txn = state.db.begin().await?;
+    check_book_ownership(&txn, book_id, &user_id).await?;
+
+    let existing = TemplateItemEntity::find_by_id(template_item_id.to_string())
+        .filter(TemplateItemCol::BookId.eq(book_id))
+        .filter(TemplateItemCol::IsDeleted.eq(0))
+        .one(&txn)
+        .await?
+        .ok_or(AppError::ResCode(ResCode::FinItemTempNotExist))?;
+
+    let mut active: TemplateItemActive = existing.into();
+    active.archived = Set(if params.archived { 1 } else { 0 });
+    active.update_by = Set(Some(user_id));
+    active.update_time = Set(Some(chrono::Utc::now().naive_utc()));
+    let model = active.update(&txn).await?;
+
+    txn.commit().await?;
+    Ok(Json(ApiResponse::success(model.into())))
 }
 
 /// 删除账本模板项：`POST /tempItem/delete`
@@ -532,7 +578,7 @@ mod tests {
             )",
             "CREATE TABLE IF NOT EXISTS FIN_TEMPLATE_ITEM (
                 MR_ID TEXT PRIMARY KEY, MR_BOOK_ID TEXT, MR_ITEM_NAME TEXT, MR_ITEM_TYPE INTEGER,
-                MR_ICON TEXT, MR_SORT TEXT,
+                MR_ICON TEXT, MR_SORT TEXT, MR_ARCHIVED INTEGER NOT NULL DEFAULT 0,
                 MR_CREATE_BY TEXT, MR_CREATE_TIME TEXT DEFAULT CURRENT_TIMESTAMP,
                 MR_UPDATE_BY TEXT, MR_UPDATE_TIME TEXT, MR_IS_DELETED INTEGER DEFAULT 0
             )",
@@ -854,6 +900,107 @@ mod tests {
 
         assert_eq!(res.0.data.unwrap().len(), 1);
         assert_eq!(count_active_templates(&db, "bk1").await, 1);
+    }
+
+    // ==================== archive 测试（MR-02） ====================
+
+    /// 归档只改标记：list 仍返回该项且 archived=1，恢复后回到 0。
+    #[tokio::test]
+    async fn archive_toggles_flag_and_item_stays_listed() {
+        let db = setup_db().await;
+        insert_book(&db, "bk1", "u1").await;
+        insert_template(&db, "t1", "bk1", "旧储蓄卡", 1).await;
+
+        let res = archive(
+            AuthUser("u1".into()),
+            State(test_state(db.clone())),
+            Json(ArchiveTempItemDto {
+                book_id: "bk1".to_string(),
+                template_item_id: "t1".to_string(),
+                archived: true,
+            }),
+        )
+        .await
+        .expect("归档失败");
+        assert_eq!(res.0.data.unwrap().archived, 1);
+
+        let list_res = list(
+            AuthUser("u1".into()),
+            State(test_state(db.clone())),
+            Json(FinTempItemDto {
+                book_id: "bk1".to_string(),
+                old_book_id: None,
+                item_list: None,
+            }),
+        )
+        .await
+        .expect("归档后列表失败");
+        let listed = list_res.0.data.unwrap();
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].archived, 1);
+
+        let res = archive(
+            AuthUser("u1".into()),
+            State(test_state(db.clone())),
+            Json(ArchiveTempItemDto {
+                book_id: "bk1".to_string(),
+                template_item_id: "t1".to_string(),
+                archived: false,
+            }),
+        )
+        .await
+        .expect("恢复失败");
+        assert_eq!(res.0.data.unwrap().archived, 0);
+    }
+
+    /// 不能归档他人账簿下的模板项（IDOR 收紧）。
+    #[tokio::test]
+    async fn archive_rejects_other_users_book() {
+        let db = setup_db().await;
+        insert_book(&db, "bk1", "owner").await;
+        insert_template(&db, "t1", "bk1", "现金", 1).await;
+
+        let err = archive(
+            AuthUser("attacker".into()),
+            State(test_state(db)),
+            Json(ArchiveTempItemDto {
+                book_id: "bk1".to_string(),
+                template_item_id: "t1".to_string(),
+                archived: true,
+            }),
+        )
+        .await
+        .expect_err("越权归档应被拒绝");
+
+        assert!(matches!(err, AppError::ResCode(ResCode::FinBookNotFound)));
+    }
+
+    /// 复制的归档项在目标账簿中是正常项（archived=0）。
+    #[tokio::test]
+    async fn copy_turns_archived_source_into_active_item() {
+        let db = setup_db().await;
+        insert_book(&db, "src", "u1").await;
+        insert_book(&db, "dst", "u1").await;
+        insert_template(&db, "t1", "src", "旧账户", 1).await;
+        db.execute_unprepared("UPDATE FIN_TEMPLATE_ITEM SET MR_ARCHIVED = 1 WHERE MR_ID = 't1'")
+            .await
+            .unwrap();
+
+        let res = copy(
+            AuthUser("u1".into()),
+            State(test_state(db)),
+            Json(FinTempItemDto {
+                book_id: "dst".to_string(),
+                old_book_id: Some("src".to_string()),
+                item_list: None,
+            }),
+        )
+        .await
+        .expect("复制归档项失败");
+
+        let copied = res.0.data.unwrap();
+        assert_eq!(copied.len(), 1);
+        assert_eq!(copied[0].archived, 0);
     }
 
     // ==================== delete 测试 ====================

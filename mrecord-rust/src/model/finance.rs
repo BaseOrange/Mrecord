@@ -121,6 +121,18 @@ pub struct TemplateItemEntry {
     pub sort: String,
 }
 
+/// 归档 / 恢复账本模板项请求
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ArchiveTempItemDto {
+    /// 账本 ID
+    pub book_id: String,
+    /// 模板项 ID
+    pub template_item_id: String,
+    /// true 归档，false 恢复
+    pub archived: bool,
+}
+
 /// 删除账本模板项请求
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -249,6 +261,8 @@ pub struct TemplateItemResponse {
     pub item_type: i32,
     pub icon: String,
     pub sort: String,
+    /// 归档标识（0-正常，1-已归档）
+    pub archived: i32,
 }
 
 impl From<crate::entity::fin_template_item::Model> for TemplateItemResponse {
@@ -260,6 +274,7 @@ impl From<crate::entity::fin_template_item::Model> for TemplateItemResponse {
             item_type: m.item_type,
             icon: m.icon,
             sort: m.sort,
+            archived: m.archived,
         }
     }
 }

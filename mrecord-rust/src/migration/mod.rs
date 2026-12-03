@@ -240,16 +240,16 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn stamps_baseline_on_empty_database() {
+    async fn initializes_empty_database_to_latest() {
         let (url, path) = temp_db_url();
         let conn = connect_with_schema(&url).await;
 
         run(&conn).await.expect("migrate");
 
-        assert_eq!(version(&conn).await, Some(BASELINE_VERSION));
+        assert_eq!(version(&conn).await, Some(LATEST_VERSION));
         // 幂等：重复执行不报错、版本不变。
         run(&conn).await.expect("migrate again");
-        assert_eq!(version(&conn).await, Some(BASELINE_VERSION));
+        assert_eq!(version(&conn).await, Some(LATEST_VERSION));
 
         conn.close().await.expect("close");
         cleanup(&path).await;

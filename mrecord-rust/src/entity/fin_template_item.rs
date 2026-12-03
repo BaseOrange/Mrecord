@@ -45,6 +45,12 @@ pub struct Model {
     /// 逻辑删除标识（0-正常，1-已删除）
     #[sea_orm(column_name = "MR_IS_DELETED")]
     pub is_deleted: i32,
+    /// 归档标识（0-正常，1-已归档）
+    ///
+    /// 归档只影响新月份录入表单的展示，不动历史月度明细与统计；
+    /// 由迁移 V2 添加，老库默认 0。
+    #[sea_orm(column_name = "MR_ARCHIVED")]
+    pub archived: i32,
 }
 
 #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]

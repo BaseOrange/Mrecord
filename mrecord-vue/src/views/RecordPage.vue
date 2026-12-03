@@ -182,7 +182,10 @@ const fetchData = async () => {
     getYearRecordList({ bookId }),
     queryMonthItem({ bookId, year: prevYear, month: prevMonth })
   ])
-  templateItems.value = tplRes.status === 'fulfilled' && Array.isArray(tplRes.value) ? tplRes.value.filter((x): x is FinTemplateItem => x != null) : []
+  // 归档项不进入新月份录入表单；历史月份明细与汇总仍由后端统计（MR-02）
+  templateItems.value = tplRes.status === 'fulfilled' && Array.isArray(tplRes.value)
+    ? tplRes.value.filter((x): x is FinTemplateItem => x != null && x.archived !== 1)
+    : []
   existingRecords.value = recRes.status === 'fulfilled' && Array.isArray(recRes.value) ? recRes.value.filter((x): x is FinMonthItemRecord => x != null) : []
   monthRecords.value = yearRes.status === 'fulfilled' && Array.isArray(yearRes.value) ? yearRes.value.filter((x): x is FinMonthRecord => x != null) : []
   const prevRecords = prevRes.status === 'fulfilled' && Array.isArray(prevRes.value) ? prevRes.value.filter((x): x is FinMonthItemRecord => x != null) : []
@@ -322,6 +325,17 @@ const handleSave = async () => {
       const existing = existingMap.get(item.id)
       if (existing?.id) record.id = existing.id
       itemList.push(record)
+    }
+
+    // MR-02：本月已存在、但模板项已归档的记录不在表单展示；保存时原样带回，
+    // 否则后端按本次提交重算当月汇总，会把归档项的金额从统计里丢掉。
+    const activeTemplateIds = new Set(
+      templateItems.value.map(item => item.id).filter((id): id is string => !!id)
+    )
+    for (const record of existingRecords.value) {
+      if (record.templateItemId && record.id && !activeTemplateIds.has(record.templateItemId)) {
+        itemList.push({ ...record, bookId, year: currentYear.value, month: currentMonth.value })
+      }
     }
 
     // [MR-SAVE] 调试日志：itemList 为 0 说明所有项被跳过（无 id 或校验未过）
