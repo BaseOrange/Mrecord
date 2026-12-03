@@ -8,7 +8,8 @@ import { queryMonthItem, updateMonthItem } from '@/api/modules/monthItem'
 import type { FinMonthItemRecord } from '@/api/modules/monthItem'
 import { getYearRecordList } from '@/api/modules/monthRecord'
 import type { FinMonthRecord } from '@/api/modules/monthRecord'
-import { formatMoney, getChangeText, getChangeColor, roundMoney } from '@/utils/format'
+import { getChangeText, getChangeColor, roundMoney } from '@/utils/format'
+import { useMoneyDisplay } from '@/composables/useMoneyDisplay'
 import { debugLog, debugWarn } from '@/utils/debug'
 import PageHeader from '@/components/PageHeader.vue'
 import MoneyText from '@/components/MoneyText.vue'
@@ -22,6 +23,9 @@ const route = useRoute()
 
 const bookId = route.params.bookId as string
 const bookName = (route.query.name as string) || ''
+const { privacy, displayMoney } = useMoneyDisplay()
+// 隐私模式下聚焦的输入项：聚焦期间显示真实值，失焦后重新遮蔽
+const focusedAmountId = ref<string | null>(null)
 const initYear = route.query.year ? Number(route.query.year) : new Date().getFullYear()
 const initMonth = route.query.month ? Number(route.query.month) : new Date().getMonth() + 1
 
@@ -50,6 +54,13 @@ const existingRecords = ref<FinMonthItemRecord[]>([])
 
 // 每个模板项对应的输入金额
 const itemValues = ref<Record<string, string>>({})
+
+/** 某项金额是否需要在输入框里遮蔽（隐私模式、未聚焦、且有值） */
+const isAmountMasked = (id?: string): boolean => {
+  if (!id || !privacy.hidden || focusedAmountId.value === id) return false
+  const val = itemValues.value[id]
+  return val !== undefined && val !== null && String(val) !== ''
+}
 
 // 本月备注（为什么多赚了 / 多花了）
 const note = ref('')
@@ -173,7 +184,7 @@ const yoyRate = computed(() => {
 const deltaText = (val: number | null, emptyText: string, flatText: string) => {
   if (val === null) return emptyText
   if (val === 0) return flatText
-  return (val > 0 ? '多攒了 ' : '多花了 ') + formatMoney(Math.abs(val))
+  return (val > 0 ? '多攒了 ' : '多花了 ') + displayMoney(Math.abs(val))
 }
 
 const momText = computed(() => deltaText(momAmount.value, '上月暂无数据', '与上月持平'))
@@ -182,8 +193,8 @@ const yoyText = computed(() => deltaText(yoyAmount.value, '去年同月暂无数
 // 备注输入框的动态提示：根据本月与上月的对比引导用户记录原因
 const noteHint = computed(() => {
   const d = momAmount.value
-  if (d !== null && d > 0) return `本月比上月多攒了 ${formatMoney(Math.abs(d))} 元，写下原因吧～`
-  if (d !== null && d < 0) return `本月比上月多花了 ${formatMoney(Math.abs(d))} 元，写下原因吧～`
+  if (d !== null && d > 0) return `本月比上月多攒了 ${displayMoney(Math.abs(d))} 元，写下原因吧～`
+  if (d !== null && d < 0) return `本月比上月多花了 ${displayMoney(Math.abs(d))} 元，写下原因吧～`
   return '记录本月财务小结，比如大额收支的原因'
 })
 
@@ -463,7 +474,7 @@ const cancelAmountAnomalies = () => {
 <template>
   <div class="record-page">
     <!-- 顶部导航（I11 + Q1：统一用 PageHeader，含历史栈兜底） -->
-    <PageHeader :title="bookName" show-back />
+    <PageHeader :title="bookName" show-back show-money-toggle />
 
     <!-- 年月选择 -->
     <div class="month-selector" @click="openMonthPicker">
@@ -526,9 +537,13 @@ const cancelAmountAnomalies = () => {
                   inputmode="decimal"
                   min="0"
                   class="item-input"
+                  :class="{ 'item-input--masked': isAmountMasked(item.id) }"
                   placeholder="0.00"
                   v-model="itemValues[item.id!]"
+                  @focus="focusedAmountId = item.id!"
+                  @blur="focusedAmountId = null"
                 />
+                <span v-if="isAmountMasked(item.id)" class="item-mask" aria-hidden="true">••••</span>
               </div>
             </div>
           </div>
@@ -553,9 +568,13 @@ const cancelAmountAnomalies = () => {
                   inputmode="decimal"
                   min="0"
                   class="item-input"
+                  :class="{ 'item-input--masked': isAmountMasked(item.id) }"
                   placeholder="0.00"
                   v-model="itemValues[item.id!]"
+                  @focus="focusedAmountId = item.id!"
+                  @blur="focusedAmountId = null"
                 />
+                <span v-if="isAmountMasked(item.id)" class="item-mask" aria-hidden="true">••••</span>
               </div>
             </div>
           </div>
@@ -580,9 +599,13 @@ const cancelAmountAnomalies = () => {
                   inputmode="decimal"
                   min="0"
                   class="item-input"
+                  :class="{ 'item-input--masked': isAmountMasked(item.id) }"
                   placeholder="0.00"
                   v-model="itemValues[item.id!]"
+                  @focus="focusedAmountId = item.id!"
+                  @blur="focusedAmountId = null"
                 />
+                <span v-if="isAmountMasked(item.id)" class="item-mask" aria-hidden="true">••••</span>
               </div>
             </div>
           </div>
@@ -690,9 +713,9 @@ const cancelAmountAnomalies = () => {
         <div v-for="a in amountAnomalies" :key="a.name" class="anomaly-row">
           <div class="anomaly-name">{{ a.name }}</div>
           <div class="anomaly-values">
-            <span>上月 {{ formatMoney(a.prev) }}</span>
-            <span>本月 {{ formatMoney(a.current) }}</span>
-            <span class="anomaly-diff">差额 {{ a.diff > 0 ? '+' : '' }}{{ formatMoney(a.diff) }}</span>
+            <span>上月 {{ displayMoney(a.prev) }}</span>
+            <span>本月 {{ displayMoney(a.current) }}</span>
+            <span class="anomaly-diff">差额 {{ a.diff > 0 ? '+' : '' }}{{ displayMoney(a.diff) }}</span>
           </div>
         </div>
       </div>
@@ -1027,8 +1050,32 @@ const cancelAmountAnomalies = () => {
   text-overflow: ellipsis;
 }
 .item-input-wrapper {
+  position: relative;
   flex-shrink: 0;
   margin-left: var(--space-3);
+}
+
+/* 隐私模式：输入框内的真实金额不透明度置零，用固定四点盖住，
+   聚焦时由 focusedAmountId 解除，避免从点数反推金额位数 */
+.item-input--masked {
+  color: transparent;
+  caret-color: transparent;
+}
+.item-input--masked::placeholder {
+  color: transparent;
+}
+.item-mask {
+  position: absolute;
+  top: 0;
+  right: var(--space-2);
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  font-size: var(--text-body);
+  font-weight: var(--weight-medium);
+  letter-spacing: 1px;
+  color: var(--text-primary);
+  pointer-events: none;
 }
 .item-input {
   width: 100px;

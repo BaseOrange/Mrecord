@@ -2,6 +2,8 @@
 import { ref, onMounted, onUnmounted, watch, nextTick } from 'vue'
 import { Chart, LineController, LineElement, PointElement, LinearScale, CategoryScale, Tooltip, Legend, Title, Filler } from 'chart.js'
 import { useThemeStore } from '@/stores/theme'
+import { usePrivacyStore } from '@/stores/privacy'
+import { formatMoney, MASKED_AMOUNT } from '@/utils/format'
 
 Chart.register(LineController, LineElement, PointElement, LinearScale, CategoryScale, Tooltip, Legend, Title, Filler)
 
@@ -13,13 +15,19 @@ interface Dataset {
   fill?: boolean
 }
 
-const props = defineProps<{
-  labels: string[]
-  datasets: Dataset[]
-  title?: string
-}>()
+const props = withDefaults(
+  defineProps<{
+    labels: string[]
+    datasets: Dataset[]
+    title?: string
+    /** 纵轴 / tooltip 的数值类型：金额或百分比（决定显示与隐藏时的文案） */
+    unit?: 'money' | 'percent'
+  }>(),
+  { unit: 'money' },
+)
 
 const themeStore = useThemeStore()
+const privacy = usePrivacyStore()
 
 const canvasRef = ref<HTMLCanvasElement | null>(null)
 let chartInstance: Chart | null = null
@@ -120,6 +128,18 @@ const renderChart = () => {
           padding: 10,
           cornerRadius: 8,
           displayColors: true,
+          callbacks: {
+            label: (ctx) => {
+              const name = ctx.dataset.label || ''
+              if (privacy.hidden) return name ? `${name}: ${MASKED_AMOUNT}` : MASKED_AMOUNT
+              const val = typeof ctx.parsed.y === 'number' ? ctx.parsed.y : 0
+              const value =
+                props.unit === 'percent'
+                  ? `${val > 0 ? '+' : ''}${val.toFixed(2)}%`
+                  : `¥${formatMoney(val)}`
+              return name ? `${name}: ${value}` : value
+            },
+          },
         },
       },
       scales: {
@@ -140,6 +160,8 @@ const renderChart = () => {
             font: { size: 11 },
             color: tickColor,
             callback: (value: number | string) => {
+              // 隐私模式：纵轴刻度也是金额，一并隐藏，避免从刻度反推数值
+              if (privacy.hidden) return ''
               const num = typeof value === 'string' ? parseFloat(value) : value
               if (Math.abs(num) >= 10000) {
                 return (num / 10000).toFixed(1) + 'w'
@@ -170,6 +192,11 @@ watch(() => [props.labels, props.datasets], () => {
 
 // 主题切换时重渲染，让图表配色随深浅色模式变化
 watch(() => themeStore.resolved, () => {
+  nextTick(renderChart)
+})
+
+// 金额隐藏 / 显示时重渲染：刻度和 tooltip 都需要即时切换
+watch(() => privacy.hidden, () => {
   nextTick(renderChart)
 })
 </script>

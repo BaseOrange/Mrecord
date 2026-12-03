@@ -91,7 +91,7 @@ const latest = computed(() => {
 <template>
   <div class="book-stats-detail">
     <!-- 顶部导航 -->
-    <PageHeader :title="bookName" show-back />
+    <PageHeader :title="bookName" show-back show-money-toggle />
 
     <div class="page-body">
       <!-- 加载 / 空状态 -->
@@ -144,7 +144,7 @@ const latest = computed(() => {
         <div class="chart-card">
           <div class="chart-title">环比 / 同比变动</div>
           <div class="chart-subtitle">环比：与上月相比的变化&nbsp;&nbsp;|&nbsp;&nbsp;同比：与去年同月相比的变化</div>
-          <TrendChart :labels="labels" :datasets="changeDatasets" />
+          <TrendChart :labels="labels" :datasets="changeDatasets" unit="percent" />
         </div>
       </template>
     </div>

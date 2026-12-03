@@ -4,7 +4,8 @@ import { useRouter } from 'vue-router'
 import { Snackbar } from '@varlet/ui'
 import { createBook, updateBook, deleteBook, listBooks, getMyDataStatistics } from '@/api/modules/book'
 import type { BookInfo, BookStatistics } from '@/api/modules/book'
-import { formatMoney, getChangeText } from '@/utils/format'
+import { getChangeText } from '@/utils/format'
+import { useMoneyDisplay } from '@/composables/useMoneyDisplay'
 import PageHeader from '@/components/PageHeader.vue'
 import ListGroup from '@/components/ListGroup.vue'
 import ListCell from '@/components/ListCell.vue'
@@ -12,6 +13,7 @@ import StateView from '@/components/StateView.vue'
 import AppIcon from '@/components/AppIcon.vue'
 
 const router = useRouter()
+const { displayMoneyWithSymbol } = useMoneyDisplay()
 
 // ---- 账簿统计（用于在列表中显示净资产与环比） ----
 // BookInfo 只含账簿本身信息，净资产需由统计接口反查；两个请求并行发出。
@@ -77,7 +79,7 @@ const bookStats = (book: BookInfo) => statsMap.value.get(book.id || '')
 
 const bookValue = (book: BookInfo) => {
   const s = bookStats(book)
-  return s ? '¥' + formatMoney(s.netAsset || 0) : ''
+  return s ? displayMoneyWithSymbol(s.netAsset || 0) : ''
 }
 
 const bookMomText = (book: BookInfo) => {
@@ -279,7 +281,7 @@ const handleDelete = async () => {
     @touchend="onTouchEnd"
   >
     <!-- 顶部标题 -->
-    <PageHeader title="账簿" large>
+    <PageHeader title="账簿" large show-money-toggle>
       <template #right>
         <button class="header-add-btn" type="button" aria-label="创建账簿" @click="openCreateDialog">
           <AppIcon name="plus" :size="18" :stroke-width="2.4" />

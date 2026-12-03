@@ -49,7 +49,7 @@ const onCardClick = (item: BookStatistics) => {
 
 <template>
   <div class="stats-page">
-    <PageHeader title="统计" large />
+    <PageHeader title="统计" large show-money-toggle />
 
     <div class="page-body">
       <!-- 加载 / 空状态 -->

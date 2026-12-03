@@ -2,6 +2,7 @@
 import { computed, ref, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import AppIcon from './AppIcon.vue'
+import MoneyVisibilityToggle from './MoneyVisibilityToggle.vue'
 
 interface Props {
     title?: string
@@ -13,6 +14,8 @@ interface Props {
     large?: boolean
     /** 大标题下的副标题（如首页的「9 月」） */
     subtitle?: string
+    /** 是否显示金额隐藏/显示按钮（含金额的页面开启） */
+    showMoneyToggle?: boolean
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -22,6 +25,7 @@ const props = withDefaults(defineProps<Props>(), {
     beforeBack: undefined,
     large: false,
     subtitle: '',
+    showMoneyToggle: false,
 })
 
 // 标题点击事件：供「我的」页面实现「1.5 秒内点击 5 次打开诊断面板」的彩蛋入口
@@ -103,10 +107,11 @@ const handleBack = () => {
             <!-- 右侧插槽：有内容则渲染，无内容且 showBack 时自动补 32px 占位保持视觉平衡。
                  大标题静止时折叠（内容转移到下方大标题行），滚动后回到顶栏显示 -->
             <div
-                v-if="$slots.right"
+                v-if="$slots.right || showMoneyToggle"
                 class="header-right"
                 :class="{ 'header-right--hidden': large && !collapsed }"
             >
+                <MoneyVisibilityToggle v-if="showMoneyToggle" />
                 <slot name="right" />
             </div>
             <div v-else-if="showBack" class="header-placeholder"></div>
@@ -121,7 +126,12 @@ const handleBack = () => {
                         <p v-if="subtitle" class="header-subtitle">{{ subtitle }}</p>
                     </div>
                     <!-- 右侧插槽在大标题行内的展示位（App Store 式：按钮与大标题同行），点击不触发标题彩蛋 -->
-                    <div v-if="$slots.right" class="header-large-right" @click.stop>
+                    <div
+                        v-if="$slots.right || showMoneyToggle"
+                        class="header-large-right"
+                        @click.stop
+                    >
+                        <MoneyVisibilityToggle v-if="showMoneyToggle" />
                         <slot name="right" />
                     </div>
                 </div>

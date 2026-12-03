@@ -3,7 +3,7 @@ import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { getMyDataStatistics } from '@/api/modules/book'
 import type { BookStatistics } from '@/api/modules/book'
-import { formatMoney } from '@/utils/format'
+import { useMoneyDisplay } from '@/composables/useMoneyDisplay'
 import appIcon from '@/../public/app-icon.svg'
 import PageHeader from '@/components/PageHeader.vue'
 import SectionHeader from '@/components/SectionHeader.vue'
@@ -14,6 +14,7 @@ import StateView from '@/components/StateView.vue'
 import AppIcon from '@/components/AppIcon.vue'
 
 const router = useRouter()
+const { displayMoney, displayMoneyWithSymbol } = useMoneyDisplay()
 
 // 大标题副标题：当前年月
 const monthSubtitle = computed(() => {
@@ -140,7 +141,7 @@ const onBookCardClick = (item: BookStatistics) => {
 <template>
   <div class="home-page">
     <!-- 顶部区域 -->
-    <PageHeader title="月衡" large :subtitle="monthSubtitle">
+    <PageHeader title="月衡" large :subtitle="monthSubtitle" show-money-toggle>
       <template #right>
         <img :src="appIcon" alt="月衡 Logo" class="header-logo" />
       </template>
@@ -169,11 +170,11 @@ const onBookCardClick = (item: BookStatistics) => {
           <div class="hero-sub">
             <div class="hero-sub-item">
               <span class="hero-sub-label">总资产</span>
-              <span class="hero-sub-value">{{ formatMoney(overview.totalAsset) }}</span>
+              <span class="hero-sub-value">{{ displayMoney(overview.totalAsset) }}</span>
             </div>
             <div class="hero-sub-item">
               <span class="hero-sub-label">总负债</span>
-              <span class="hero-sub-value">{{ formatMoney(overview.totalLiability) }}</span>
+              <span class="hero-sub-value">{{ displayMoney(overview.totalLiability) }}</span>
             </div>
           </div>
         </template>
@@ -202,7 +203,7 @@ const onBookCardClick = (item: BookStatistics) => {
             :key="item.bookId"
             icon="notebook-text"
             :label="item.bookName || '未命名账簿'"
-            :value="'¥' + formatMoney(item.netAsset || 0)"
+            :value="displayMoneyWithSymbol(item.netAsset || 0)"
             :sub-value="`${item.year}年${item.month}月`"
             @click="onBookCardClick(item)"
           />
