@@ -57,6 +57,18 @@ const note = ref('')
 // 该账簿全部月度汇总（用于对比上月 / 去年同月，以及回填本月已存备注）
 const monthRecords = ref<FinMonthRecord[]>([])
 
+// MR-01：本月为空时沿用上月余额。记录「来源月份」，用于提示条与「清空重填」。
+const carriedOver = ref<{ year: number; month: number } | null>(null)
+// 脏数据检测的基线：本月已存值，或沿用上月后的初始值；用户改动后才算 dirty
+const baselineValues = ref<Record<string, string>>({})
+const baselineNote = ref('')
+
+const carriedOverLabel = computed(() =>
+  carriedOver.value
+    ? `${carriedOver.value.year}-${String(carriedOver.value.month).padStart(2, '0')}`
+    : ''
+)
+
 // 按类型分组模板项（防御性过滤 null：后端 LEFT JOIN 在无模板时可能返回 [null]）
 const assetItems = computed(() => templateItems.value.filter(i => i && i.itemType === 1).sort((a, b) => Number(a.sort || 0) - Number(b.sort || 0)))
 const liabilityItems = computed(() => templateItems.value.filter(i => i && i.itemType === -1).sort((a, b) => Number(a.sort || 0) - Number(b.sort || 0)))
@@ -159,37 +171,71 @@ const noteHint = computed(() => {
 // ---- 数据拉取 ----
 const fetchData = async () => {
   loading.value = true
-  // 三个请求独立处理：模板项为空时后端会抛 14301 异常，不应阻塞其他请求，也不应让 loading 卡住
-  const [tplRes, recRes, yearRes] = await Promise.allSettled([
+  // 上月按自然月回退：1 月取上一年 12 月（MR-01）
+  const prevYear = currentMonth.value === 1 ? currentYear.value - 1 : currentYear.value
+  const prevMonth = currentMonth.value === 1 ? 12 : currentMonth.value - 1
+
+  // 请求独立处理：模板项为空时后端会抛 14301 异常，不应阻塞其他请求，也不应让 loading 卡住
+  const [tplRes, recRes, yearRes, prevRes] = await Promise.allSettled([
     listTempItems({ bookId }),
     queryMonthItem({ bookId, year: currentYear.value, month: currentMonth.value }),
-    getYearRecordList({ bookId })
+    getYearRecordList({ bookId }),
+    queryMonthItem({ bookId, year: prevYear, month: prevMonth })
   ])
   templateItems.value = tplRes.status === 'fulfilled' && Array.isArray(tplRes.value) ? tplRes.value.filter((x): x is FinTemplateItem => x != null) : []
   existingRecords.value = recRes.status === 'fulfilled' && Array.isArray(recRes.value) ? recRes.value.filter((x): x is FinMonthItemRecord => x != null) : []
   monthRecords.value = yearRes.status === 'fulfilled' && Array.isArray(yearRes.value) ? yearRes.value.filter((x): x is FinMonthRecord => x != null) : []
+  const prevRecords = prevRes.status === 'fulfilled' && Array.isArray(prevRes.value) ? prevRes.value.filter((x): x is FinMonthItemRecord => x != null) : []
 
   // [MR-SAVE] 调试日志（默认关闭）：记录数据加载结果，排查模板项加载失败时可用
   debugLog('[MR-SAVE] fetchData 结果:',
     'templateItems=', templateItems.value.length,
     'existingRecords=', existingRecords.value.length,
+    'prevRecords=', prevRecords.length,
     'tplRes=', tplRes.status, tplRes.status === 'rejected' ? String(tplRes.reason) : '',
     'recRes=', recRes.status,
     'bookId=', JSON.stringify(bookId))
 
-  // 填充已有金额
   const values: Record<string, string> = {}
-  for (const r of existingRecords.value) {
-    if (r.templateItemId && r.itemValue !== undefined && r.itemValue !== null) {
-      values[r.templateItemId] = String(r.itemValue)
+  const prevMap = new Map(prevRecords.map(r => [r.templateItemId, r]))
+
+  if (existingRecords.value.length > 0) {
+    // 本月已有记录：以本月数据为准，不覆盖
+    for (const r of existingRecords.value) {
+      if (r.templateItemId && r.itemValue !== undefined && r.itemValue !== null) {
+        values[r.templateItemId] = String(r.itemValue)
+      }
     }
+    carriedOver.value = null
+  } else {
+    // 本月为空：按模板项匹配上月值；新增项无上月记录则留空
+    let carriedCount = 0
+    for (const item of templateItems.value) {
+      if (!item?.id) continue
+      const prevRecord = prevMap.get(item.id)
+      if (prevRecord && prevRecord.itemValue !== undefined && prevRecord.itemValue !== null) {
+        values[item.id] = String(prevRecord.itemValue)
+        carriedCount++
+      }
+    }
+    carriedOver.value = carriedCount > 0 ? { year: prevYear, month: prevMonth } : null
   }
+
   itemValues.value = values
+  baselineValues.value = { ...values }
 
   // 回填本月已保存的备注
   const curRecord = recordIndex.value.get(`${currentYear.value}-${currentMonth.value}`)
   note.value = curRecord?.note ?? ''
+  baselineNote.value = note.value
+
   loading.value = false
+}
+
+/** 清空沿用上月带出的金额，提示条消失。 */
+const clearCarriedOver = () => {
+  itemValues.value = {}
+  carriedOver.value = null
 }
 
 onMounted(() => {
@@ -209,20 +255,13 @@ const openMonthPicker = () => {
 
 // ---- I6：脏数据检测（未保存的金额或备注） ----
 const isDirty = computed(() => {
-  // 构建服务端值 Map
-  const serverMap = new Map<string, string>()
-  for (const r of existingRecords.value) {
-    if (r.templateItemId) serverMap.set(r.templateItemId, String(r.itemValue ?? ''))
-  }
-  // 对比每个模板项的输入值
+  // 对比基线：本月已存值或沿用上月的初始值；统一 String() 避免 number/string 误判
   for (const item of templateItems.value) {
     if (!item?.id) continue
-    // 输入框 type="number" 产出的是数字，服务端回填的是字符串，统一 String() 后比较
-    if (String(itemValues.value[item.id] ?? '') !== (serverMap.get(item.id) ?? '')) return true
+    if (String(itemValues.value[item.id] ?? '') !== String(baselineValues.value[item.id] ?? '')) return true
   }
   // 对比备注
-  const curRecord = recordIndex.value.get(`${currentYear.value}-${currentMonth.value}`)
-  return note.value !== (curRecord?.note ?? '')
+  return note.value !== baselineNote.value
 })
 
 // 切换月份前确认
@@ -339,6 +378,12 @@ const handleSave = async () => {
 
       <!-- 记账表单 -->
       <template v-else>
+        <!-- MR-01：本月为空时沿用上月余额的提示条 -->
+        <div v-if="carriedOver" class="carry-banner">
+          <span class="carry-text">已沿用 {{ carriedOverLabel }} 的余额，请确认本月变动项</span>
+          <button class="carry-clear" type="button" @click="clearCarriedOver">清空重填</button>
+        </div>
+
         <!-- 实时汇总卡片 -->
         <div class="summary-card">
           <div class="summary-item">
@@ -584,6 +629,36 @@ const handleSave = async () => {
   flex: 1;
   padding: var(--space-3) var(--page-padding) 0;
   padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+}
+
+/* MR-01：沿用上月余额提示条 */
+.carry-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  background: var(--bg-surface);
+  border-left: 3px solid var(--brand);
+  border-radius: var(--radius-md);
+  padding: var(--space-2) var(--space-3);
+  margin-bottom: var(--space-3);
+  box-shadow: var(--shadow-xs);
+}
+.carry-text {
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+.carry-clear {
+  flex-shrink: 0;
+  border: none;
+  background: none;
+  padding: 0;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  color: var(--brand);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
 }
 
 /* 汇总卡片 */
