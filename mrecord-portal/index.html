@@ -274,7 +274,7 @@
             
             <!-- ✅ 正式版发布标识 -->
             <div class="dev-tag">
-                <span class="text-shine">🎉 v2.3.0 已发布 · 录入体验与数据安全：上月余额带入 + 一键备份 / 恢复 + CSV 历史导入 + 金额隐私模式</span>
+                <span class="text-shine">🎉 v2.4.0 · 账簿共享与年度报告：家庭协作 + 12 个月财务全景 + 打印 / 分享长图</span>
             </div>
         </div>
     </section>
@@ -351,6 +351,19 @@
     <div class="container">
         <div class="section-title">版本更新日志</div>
         <div class="changelog">
+        	<div class="log-item">
+                <div class="log-date">2026-12-4</div>
+                <div class="log-version">v2.4.0</div>
+                <div class="log-content">
+                    • 新增：账簿共享 —— 账簿所有者可按邮箱邀请已注册用户加入，分配「可编辑 / 只读」角色；成员可共同查看统计与记录，写操作在接口层按角色拦截，成员增减与角色变更写入操作日志<br>
+                    • 新增：成员管理 —— 成员列表、调整角色、移出成员、取消邀请、退出共享；邀请邮件 7 天内有效，接受后自动进入账簿<br>
+                    • 新增：年度报告 —— 独立报告页汇总全年 12 个月净资产曲线、资产负债对比、同比、最佳 / 最差月份、年度备注与账簿拆分<br>
+                    • 新增：报告打印 / 分享 —— A4 打印或保存 PDF；一键生成带站点二维码的分享长图；年度总结邮件与统计页均可直达报告<br>
+                    • 修改：前端角色改由接口读取，URL 参数不可伪造；只读成员可正常查看模板项<br>
+                    • 升级提示：首次启动会执行 V4 迁移新增账簿成员表，升级前请先备份 data.db（文件管理 → 应用文件 → mrecord-fnos → data → data.db）<br>
+                    • 后续计划：账户属性扩展、年度报告更多维度
+                </div>
+            </div>
         	<div class="log-item">
                 <div class="log-date">2026-12-3</div>
                 <div class="log-version">v2.3.0</div>

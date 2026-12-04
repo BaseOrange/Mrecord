@@ -13,7 +13,7 @@
 
 <p align="center">
   一套前端 + Rust 主后端（Java 版维护模式）+ SQLite 的快照式月度记账服务。<br/>
-  多用户、多账簿、环比同比数据分析、CSV 历史导入、一键导出、多通道提醒（邮件 + Bark/ntfy/企业微信/飞书/Telegram/Webhook）<br/>
+  多用户、多账簿、账簿共享、年度报告、环比同比数据分析、CSV 历史导入、一键导出、多通道提醒（邮件 + Bark/ntfy/企业微信/飞书/Telegram/Webhook）<br/>
   支持 Docker / 飞牛 fnOS / 单二进制自托管，数据只留在自己手里。
 </p>
 
@@ -83,7 +83,8 @@ Mrecord 是你的专属月度财务管理助手，告别繁琐，轻松管控资
 ### 👤 用户体系
 
 - **注册 / 登录 / 邮箱激活 / 找回密码 / 修改密码 / 注销账户** —— 完整的账号生命周期，邮件令牌全程闭环。
-- **多用户数据隔离** —— 每个用户只能看到自己的账簿与记录。
+- **多用户数据隔离** —— 每个用户只能看到自己的账簿，以及被明确共享给自己的账簿。
+- **账簿共享（v2.4）** —— 账簿所有者可按邮箱邀请已注册用户加入，分配「可编辑 / 只读」角色；成员可共同查看统计与记录，写操作在接口层按角色拦截，成员增减与角色变更写入操作日志。
 - **管理员体系** —— 内置管理后台，可管理用户、查看操作审计日志、配置站点与邮件服务、检查版本更新，以及备份 / 恢复数据库。
 
 ### 🗂️ 账簿与模板项
@@ -103,6 +104,7 @@ Mrecord 是你的专属月度财务管理助手，告别繁琐，轻松管控资
 - **数据统计模块** —— 基于每月账户余额数据，自动完成数据分析，清晰呈现资产负债变化趋势，助力精准掌握财务状况。
 - **环比 / 同比** —— 自动计算本月相对上月、以及相对去年同期的变动百分比，数值口径与精度与 Java 版完全对齐。
 - **趋势图表** —— 首页仪表盘 + 账簿维度统计页，Chart.js 渲染资产趋势。
+- **年度报告（v2.4）** —— 独立报告页汇总全年 12 个月净资产曲线、资产负债对比、同比、最佳 / 最差月份、年度备注与账簿拆分；支持 A4 打印 / 保存 PDF、Canvas 分享长图（含站点二维码），年度总结邮件可直达对应年份报告。
 
 ### 📁 数据导出
 
@@ -132,7 +134,7 @@ Mrecord 是你的专属月度财务管理助手，告别繁琐，轻松管控资
 
 - **月度记账提醒** —— 自定义提醒日期，到点自动推送提醒邮件，避免遗漏。
 - **多渠道推送** —— 邮件之外可配置 Bark、ntfy、企业微信群机器人、飞书群机器人、Telegram Bot 与通用 Webhook；支持逐渠道「发送测试」，密钥脱敏返回。
-- **年度财务总结** —— 每个财务年度伊始，自动汇总上一年度资产变动并发送总结邮件。
+- **年度财务总结** —— 每个财务年度伊始，自动汇总上一年度资产变动并发送总结邮件，邮件内可直接打开当年年度报告。
 - **全链路邮件** —— 注册欢迎、账号激活、密码重置、导出完成，均走统一邮件模板。
 
 ---
@@ -226,8 +228,8 @@ docker run -d -p 2333:2333 -v mrecord-data-rs:/app --name mrecord-rust mrecord-r
 
 | 架构 | 安装包 |
 | --- | --- |
-| x86_64 | `mrecord-fnos-2.3.0-x86.fpk` |
-| aarch64 | `mrecord-fnos-2.3.0-arm.fpk` |
+| x86_64 | `mrecord-fnos-2.4.0-x86.fpk` |
+| aarch64 | `mrecord-fnos-2.4.0-arm.fpk` |
 
 - 安装包从 [GitHub Releases](https://github.com/BaseOrange/Mrecord/releases) 下载，已带开发者签名；本地打包产出的是 `mrecord-fnos-x86.fpk` / `-arm.fpk`，发版时按版本号重命名。
 - 使用 fnOS 统一网关（`/app/mrecord-fnos`），**不占用宿主机端口**，可与 Docker 版同时运行、数据互不影响。
@@ -241,14 +243,14 @@ docker run -d -p 2333:2333 -v mrecord-data-rs:/app --name mrecord-rust mrecord-r
 从 [Releases](https://github.com/BaseOrange/Mrecord/releases) 下载对应架构的 musl 静态二进制（2.3.0 起提供）：
 
 ```bash
-# x86_64；aarch64 设备用 mrecord-rust-2.3.0-aarch64-musl
-chmod +x mrecord-rust-2.3.0-x86_64-musl
+# x86_64；aarch64 设备用 mrecord-rust-2.4.0-aarch64-musl
+chmod +x mrecord-rust-2.4.0-x86_64-musl
 
 # 仅本机访问（默认 127.0.0.1:2333）
-./mrecord-rust-2.3.0-x86_64-musl
+./mrecord-rust-2.4.0-x86_64-musl
 
 # 局域网 / 公网访问
-MRECORD_HOST=0.0.0.0 ./mrecord-rust-2.3.0-x86_64-musl
+MRECORD_HOST=0.0.0.0 ./mrecord-rust-2.4.0-x86_64-musl
 ```
 
 前端已内嵌，运行目录下会自动生成 `data.db`、`exports/` 与 `backups/`。下载页附 `sha256sums.txt`，可用 `shasum -a 256 -c sha256sums.txt` 校验。

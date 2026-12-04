@@ -1,5 +1,5 @@
 appname=mrecord-fnos
-version=2.3.0
+version=2.4.0
 display_name=Mrecord 月衡
 desc=每月快照式个人记账应用：每月一次盘点各账户的资产与负债，自动汇总总资产、总负债与净资产，并给出同比、环比变化。支持多账簿管理、多用户数据隔离、资产趋势图、Excel 导出（邮件送达）与月度记账提醒，帮助你看清自己的财务状况。数据保存在本机，不上云。
 source=thirdparty
@@ -12,4 +12,4 @@ os_min_version=1.2.0
 desktop_uidir=ui
 desktop_applaunchname=mrecord-fnos.main
 ctl_stop=true
-changelog=2.3.0 录入体验与数据安全升级：上月余额自动带入、模板项归档、CSV 历史数据导入、一键备份 / 恢复与每日自动备份、异常金额保存前提醒、金额隐私模式、六渠道通知设置、管理后台版本更新检查、版本化数据库迁移。更新内容较多，升级前请先备份 data.db（文件管理 → 应用文件 → mrecord-fnos → data）。
+changelog=2.4.0 家庭共享与年度报告：账簿成员邀请与 owner / editor / viewer 三级权限、成员管理与审计日志、账簿年度报告（12 个月净资产曲线、同比、最佳/最差月、备注、账簿拆分、A4 打印、分享长图与邮件入口）。升级会执行 V4 迁移新增成员表，升级前请先备份 data.db（文件管理 → 应用文件 → mrecord-fnos → data）。
