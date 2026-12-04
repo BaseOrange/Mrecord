@@ -5,7 +5,6 @@ import { Snackbar } from '@varlet/ui'
 import { useUserStore } from '@/stores/user'
 import { updateMyInfo } from '@/api'
 import PageHeader from '@/components/PageHeader.vue'
-import AppIcon from '@/components/AppIcon.vue'
 
 const router = useRouter()
 const userStore = useUserStore()

@@ -171,7 +171,7 @@ Mrecord 后端有 **Rust 主开发版**与 **Java 维护版**两套实现，共�
 
 > 两版后端的 API 前缀均为 `/api/v2`，且**统一使用 POST**（含查询类接口），返回体均为 `{ code, message, data }`，前端无需为后端版本做任何适配。
 >
-> v2.2.x 及之前的表结构保持一致（表名 / 列名大写命名），同一份 SQLite 数据库可直接沿用。Rust 版 v2.3.0 起引入版本化 schema 迁移（当前版本 3），冻结的 Java 版会按版本检查拒绝打开升级后的库，这是预期行为。
+> v2.2.x 及之前的表结构保持一致（表名 / 列名大写命名），同一份 SQLite 数据库可直接沿用。Rust 版 v2.3.0 起引入版本化 schema 迁移（v2.3.0 为版本 3，v2.4.0 起为版本 4），冻结的 Java 版会按版本检查拒绝打开升级后的库，这是预期行为。
 >
 > **Java 版进入维护模式（2026-12）**：v2.3 起不再同步新功能，仅修复安全漏洞与数据兼容问题；日常使用建议选择 Rust 版。
 
@@ -268,7 +268,7 @@ docker build -t mrecord -f dockerfile .
 docker run -d -p 2333:2333 -v ./mrecord-data:/app/data --name mrecord mrecord
 ```
 
-数据库位于 `./data/mrecord.db`（容器内 `/app/data`）。被 Rust v2.3 升级过的库 schema 为 3，Java 版会拒绝启动。
+数据库位于 `./data/mrecord.db`（容器内 `/app/data`）。被 Rust v2.3+ 升级过的库（schema 版本 ≥ 3），Java 版会拒绝启动。
 
 ## 前置条件
 
@@ -363,7 +363,7 @@ mvn clean install          # 产物：target/mrecord-2.2.1.jar
 java -jar target/mrecord-2.2.1.jar     # http://localhost:2333
 ```
 
-数据库表结构在启动时由 `spring.sql.init` 自动执行 `schema.sql` 初始化，无需手动建表；Java 版不包含 v2.3+ 的新表与新列，被 Rust 版升级过的库会被拒绝打开。
+数据库表结构在启动时由 `spring.sql.init` 自动执行 `schema.sql` 初始化，无需手动建表；Java 版不包含 v2.3+ 的新表与新列，被 Rust 版升级过的库（schema 版本高于 1）会被拒绝打开。
 
 ---
 
@@ -382,17 +382,17 @@ Mrecord/
 │   ├── logo1.png
 │   ├── promotion.png
 │   └── screenshots/                # 界面预览截图（desktop / mobile）
-├── docs/                           # 发版文档与路线图（release-2.3.0.md / TODO.md）
+├── docs/                           # 个人路线图（TODO.md，不入库）
 ├── screenshots/                    # 其余界面截图与营销素材（未被 README 引用）
 ├── release-assets/                 # 本地发布产物聚合目录（gitignore）
 │
 ├── mrecord-rust/                   # 后端 - Rust 版（axum + sea-orm 2，唯一主开发线）
-│   ├── Cargo.toml                  # Rust 工程配置（edition 2024，版本 2.3.0）
+│   ├── Cargo.toml                  # Rust 工程配置（edition 2024，版本 2.4.0）
 │   ├── Cargo.lock                  # 依赖锁定文件
 │   ├── Dockerfile                  # 多阶段构建（rust:alpine 编译 → alpine 运行）
 │   ├── build.rs                    # 静态资源守卫 + 编译期扫描迁移目录
 │   ├── schema.sql                  # v1 基线建表脚本（include_str! 内嵌）
-│   ├── migrations/                 # 版本化迁移 V2、V3 …（启动时按序执行并校验 SHA-256）
+│   ├── migrations/                 # 版本化迁移 V2–V4（启动时按序执行并校验 SHA-256）
 │   ├── rustfmt.toml                # 代码格式配置
 │   ├── resources/mail/             # 邮件模板（注册 / 激活 / 提醒 / 导出 / 年度总结 …）
 │   ├── static/                     # 前端构建产物（include_dir! 内嵌，gitignore）
@@ -423,7 +423,7 @@ Mrecord/
 │           └── static/             # 前端构建产物（classpath 静态资源）
 │
 ├── mrecord-vue/                    # 前端应用（Vue 3 + TypeScript）
-│   ├── package.json                # 依赖配置（版本 2.3.0）
+│   ├── package.json                # 依赖配置（版本 2.4.0）
 │   ├── yarn.lock
 │   ├── vite.config.ts              # outDir → ../mrecord-rust/static
 │   ├── index.html / tsconfig*.json

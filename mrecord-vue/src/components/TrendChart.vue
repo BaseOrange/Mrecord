@@ -104,7 +104,7 @@ const renderChart = () => {
           ? {
               display: true,
               text: props.title,
-              font: { size: 14, weight: '600' },
+              font: { size: 14, weight: 600 },
               color: onSurfaceColor,
               padding: { top: 8, bottom: 12 },
             }
@@ -156,7 +156,6 @@ const renderChart = () => {
           border: { display: false },
           grid: {
             color: gridColor,
-            drawBorder: false,
           },
           ticks: {
             font: { size: 11 },

@@ -40,3 +40,10 @@ application-sit.yaml
 
 ### 发布产物（本地聚合目录，上传 GitHub Release 用，不入库）###
 release-assets/
+### 本地运行 / 个人文档 ###
+*.db
+*.db-wal
+*.db-shm
+*.db.pre-*
+backups/
+docs/

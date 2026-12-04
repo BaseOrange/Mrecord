@@ -34,8 +34,6 @@ pub struct MonthRecordDto {
     pub year: Option<i32>,
     /// 月份
     pub month: Option<i32>,
-    /// 备注
-    pub note: Option<String>,
 }
 
 /// 月度明细保存请求
