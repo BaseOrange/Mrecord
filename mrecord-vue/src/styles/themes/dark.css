@@ -34,6 +34,26 @@ html[data-theme='dark'] {
     --semantic-danger: #ff453a;
     --semantic-warning: #ff9f0a;
 
+    /* ==================== 图表分类色 ==================== */
+    /* 深色下同色相整体提亮一档，与语义色 Q13 口径一致 */
+    --chart-asset-1: #30d158;
+    --chart-asset-2: #40cbe0;
+    --chart-asset-3: #0a84ff;
+    --chart-asset-4: #7d7aff;
+    --chart-asset-5: #64d2ff;
+    --chart-asset-6: #66d4cf;
+    --chart-asset-7: #52b8f0;
+    --chart-asset-8: #8e8e93;
+
+    --chart-liability-1: #ff453a;
+    --chart-liability-2: #ff9f0a;
+    --chart-liability-3: #ff375f;
+    --chart-liability-4: #bf5af2;
+    --chart-liability-5: #ff6482;
+    --chart-liability-6: #ffd60a;
+    --chart-liability-7: #ff6961;
+    --chart-liability-8: #8e8e93;
+
     /* ==================== 分割 / 遮罩 / 阴影 ==================== */
     --separator: #38383a;
     --overlay: rgba(0, 0, 0, 0.6);

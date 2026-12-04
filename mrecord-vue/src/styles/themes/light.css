@@ -36,6 +36,26 @@ html[data-theme='light'] {
     --semantic-danger: #ff3b30;
     --semantic-warning: #ff9500;
 
+    /* ==================== 图表分类色 ==================== */
+    /* 配置分析环图按账户着色：资产走绿青蓝系、负债走红橙紫系，末位灰留给「其他」 */
+    --chart-asset-1: #34c759;
+    --chart-asset-2: #30b0c7;
+    --chart-asset-3: #0a84ff;
+    --chart-asset-4: #5e5ce6;
+    --chart-asset-5: #40c8e0;
+    --chart-asset-6: #00c7be;
+    --chart-asset-7: #32ade6;
+    --chart-asset-8: #8e8e93;
+
+    --chart-liability-1: #ff3b30;
+    --chart-liability-2: #ff9500;
+    --chart-liability-3: #ff2d55;
+    --chart-liability-4: #af52de;
+    --chart-liability-5: #ff6482;
+    --chart-liability-6: #ffd60a;
+    --chart-liability-7: #d70015;
+    --chart-liability-8: #8e8e93;
+
     /* ==================== 分割 / 遮罩 / 阴影 ==================== */
     --separator: #e5e5ea;
     --overlay: rgba(0, 0, 0, 0.4);

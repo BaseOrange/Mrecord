@@ -23,6 +23,7 @@ declare module 'vue' {
     MoneyText: typeof import('./src/components/MoneyText.vue')['default']
     MoneyVisibilityToggle: typeof import('./src/components/MoneyVisibilityToggle.vue')['default']
     PageHeader: typeof import('./src/components/PageHeader.vue')['default']
+    PieChart: typeof import('./src/components/PieChart.vue')['default']
     RouterLink: typeof import('vue-router')['RouterLink']
     RouterView: typeof import('vue-router')['RouterView']
     SectionHeader: typeof import('./src/components/SectionHeader.vue')['default']
