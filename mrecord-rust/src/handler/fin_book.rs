@@ -625,76 +625,11 @@ mod tests {
         yearly_summary_task::YearlySummaryTask,
     };
     use chrono::{Months, Utc};
-    use sea_orm::{
-        ConnectionTrait, Database, DatabaseConnection, DbBackend, EntityTrait, FromQueryResult,
-        Statement,
-    };
+    use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, FromQueryResult, Statement};
 
     /// 建好业务表与备份表（对齐 `schema.sql`）。
     async fn setup_db() -> DatabaseConnection {
-        let db = Database::connect("sqlite::memory:")
-            .await
-            .expect("连接内存库失败");
-        for ddl in [
-            "CREATE TABLE IF NOT EXISTS FIN_BOOK (
-                MR_ID TEXT PRIMARY KEY, MR_USER_ID TEXT, MR_BOOK_NAME TEXT,
-                MR_CREATE_BY TEXT, MR_CREATE_TIME TEXT DEFAULT CURRENT_TIMESTAMP,
-                MR_UPDATE_BY TEXT, MR_UPDATE_TIME TEXT, MR_IS_DELETED INTEGER DEFAULT 0
-            )",
-            "CREATE TABLE IF NOT EXISTS FIN_BOOK_MEMBER (
-                MR_ID TEXT PRIMARY KEY, MR_BOOK_ID TEXT, MR_USER_ID TEXT, MR_ROLE TEXT,
-                MR_STATUS TEXT, MR_INVITE_TOKEN TEXT, MR_INVITE_TIME TEXT, MR_JOIN_TIME TEXT,
-                MR_CREATE_TIME TEXT DEFAULT CURRENT_TIMESTAMP, MR_UPDATE_TIME TEXT
-            )",
-            "CREATE TABLE IF NOT EXISTS FIN_TEMPLATE_ITEM (
-                MR_ID TEXT PRIMARY KEY, MR_BOOK_ID TEXT, MR_ITEM_NAME TEXT, MR_ITEM_TYPE INTEGER,
-                MR_ICON TEXT, MR_SORT TEXT, MR_ARCHIVED INTEGER NOT NULL DEFAULT 0,
-                MR_CREATE_BY TEXT, MR_CREATE_TIME TEXT DEFAULT CURRENT_TIMESTAMP,
-                MR_UPDATE_BY TEXT, MR_UPDATE_TIME TEXT, MR_IS_DELETED INTEGER DEFAULT 0
-            )",
-            "CREATE TABLE IF NOT EXISTS FIN_MONTH_RECORD (
-                MR_ID TEXT PRIMARY KEY, MR_USER_ID TEXT, MR_BOOK_ID TEXT,
-                MR_YEAR INTEGER, MR_MONTH INTEGER,
-                MR_TOTAL_ASSET REAL, MR_TOTAL_LIABILITY REAL, MR_NET_ASSET REAL,
-                MR_MONTH_ON_MONTH REAL, MR_YEAR_ON_YEAR REAL, MR_NOTE TEXT,
-                MR_CREATE_BY TEXT, MR_CREATE_TIME TEXT DEFAULT CURRENT_TIMESTAMP,
-                MR_UPDATE_BY TEXT, MR_UPDATE_TIME TEXT, MR_IS_DELETED INTEGER DEFAULT 0
-            )",
-            "CREATE TABLE IF NOT EXISTS FIN_MONTH_ITEM_RECORD (
-                MR_ID TEXT PRIMARY KEY, MR_YEAR INTEGER, MR_MONTH INTEGER, MR_BOOK_ID TEXT,
-                MR_TEMPLATE_ITEM_ID TEXT, MR_ITEM_VALUE REAL,
-                MR_CREATE_BY TEXT, MR_CREATE_TIME TEXT DEFAULT CURRENT_TIMESTAMP,
-                MR_UPDATE_BY TEXT, MR_UPDATE_TIME TEXT, MR_IS_DELETED INTEGER DEFAULT 0
-            )",
-            "CREATE TABLE IF NOT EXISTS SYS_BACKUP_BOOK (
-                MR_ID TEXT PRIMARY KEY, MR_USER_ID TEXT, MR_BOOK_NAME TEXT,
-                MR_CREATE_BY TEXT, MR_CREATE_TIME TEXT DEFAULT CURRENT_TIMESTAMP,
-                MR_UPDATE_BY TEXT, MR_UPDATE_TIME TEXT, MR_IS_DELETED INTEGER DEFAULT 0
-            )",
-            "CREATE TABLE IF NOT EXISTS SYS_BACKUP_TEMPLATE_ITEM (
-                MR_ID TEXT PRIMARY KEY, MR_BOOK_ID TEXT, MR_ITEM_NAME TEXT, MR_ITEM_TYPE INTEGER,
-                MR_ICON TEXT, MR_SORT TEXT, MR_ARCHIVED INTEGER NOT NULL DEFAULT 0,
-                MR_CREATE_BY TEXT, MR_CREATE_TIME TEXT DEFAULT CURRENT_TIMESTAMP,
-                MR_UPDATE_BY TEXT, MR_UPDATE_TIME TEXT, MR_IS_DELETED INTEGER DEFAULT 0
-            )",
-            "CREATE TABLE IF NOT EXISTS SYS_BACKUP_MONTH_RECORD (
-                MR_ID TEXT PRIMARY KEY, MR_USER_ID TEXT, MR_BOOK_ID TEXT,
-                MR_YEAR INTEGER, MR_MONTH INTEGER,
-                MR_TOTAL_ASSET REAL, MR_TOTAL_LIABILITY REAL, MR_NET_ASSET REAL,
-                MR_MONTH_ON_MONTH REAL, MR_YEAR_ON_YEAR REAL, MR_NOTE TEXT,
-                MR_CREATE_BY TEXT, MR_CREATE_TIME TEXT DEFAULT CURRENT_TIMESTAMP,
-                MR_UPDATE_BY TEXT, MR_UPDATE_TIME TEXT, MR_IS_DELETED INTEGER DEFAULT 0
-            )",
-            "CREATE TABLE IF NOT EXISTS SYS_BACKUP_MONTH_ITEM_RECORD (
-                MR_ID TEXT PRIMARY KEY, MR_YEAR INTEGER, MR_MONTH INTEGER, MR_BOOK_ID TEXT,
-                MR_TEMPLATE_ITEM_ID TEXT, MR_ITEM_VALUE REAL,
-                MR_CREATE_BY TEXT, MR_CREATE_TIME TEXT DEFAULT CURRENT_TIMESTAMP,
-                MR_UPDATE_BY TEXT, MR_UPDATE_TIME TEXT, MR_IS_DELETED INTEGER DEFAULT 0
-            )",
-        ] {
-            db.execute_unprepared(ddl).await.expect("建表失败");
-        }
-        db
+        crate::test_support::setup_test_db().await
     }
 
     /// 写入一个属于 u1 的账簿及其模板项 / 月度汇总 / 明细各一条（均在册）。

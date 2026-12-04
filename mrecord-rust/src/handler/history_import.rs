@@ -361,17 +361,11 @@ mod tests {
         yearly_summary_task::YearlySummaryTask,
     };
     use axum::extract::State;
-    use sea_orm::{ConnectionTrait, Database, DatabaseConnection, DbBackend, Statement};
+    use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement};
 
     /// 用完整 schema + 迁移建内存库，并写入一个属于 u1 的账簿与两个模板项。
     async fn setup_db() -> DatabaseConnection {
-        let db = Database::connect("sqlite::memory:")
-            .await
-            .expect("连接内存库失败");
-        db.execute_unprepared(include_str!("../../schema.sql"))
-            .await
-            .expect("初始化 schema 失败");
-        crate::migration::run(&db).await.expect("执行迁移失败");
+        let db = crate::test_support::setup_test_db().await;
         db.execute_unprepared(
             "INSERT INTO FIN_BOOK (MR_ID, MR_USER_ID, MR_BOOK_NAME) VALUES ('bk1', 'u1', '我的账簿');
              INSERT INTO FIN_TEMPLATE_ITEM (MR_ID, MR_BOOK_ID, MR_ITEM_NAME, MR_ITEM_TYPE, MR_ICON, MR_SORT)

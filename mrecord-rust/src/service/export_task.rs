@@ -691,7 +691,7 @@ mod tests {
     use super::*;
     use calamine::Reader;
     use rust_decimal::Decimal;
-    use sea_orm::{ConnectionTrait, Database};
+    use sea_orm::ConnectionTrait;
 
     #[test]
     fn format_percent_appends_percent_sign() {
@@ -786,44 +786,7 @@ mod tests {
     /// 验收：多账簿导出为一个多 Sheet Excel，表头/数据行/百分比/缺省 0 正确。
     #[tokio::test]
     async fn write_excel_produces_multi_sheet_layout() {
-        let db = Database::connect("sqlite::memory:?cache=shared")
-            .await
-            .expect("连接内存库失败");
-        // 建表（每条语句单独执行，sqlx 的 execute 不支持批量多语句）
-        for ddl in [
-            "CREATE TABLE IF NOT EXISTS FIN_BOOK (
-                MR_ID TEXT PRIMARY KEY, MR_USER_ID TEXT, MR_BOOK_NAME TEXT,
-                MR_CREATE_BY TEXT, MR_CREATE_TIME TEXT DEFAULT CURRENT_TIMESTAMP,
-                MR_UPDATE_BY TEXT, MR_UPDATE_TIME TEXT, MR_IS_DELETED INTEGER DEFAULT 0
-            )",
-            "CREATE TABLE IF NOT EXISTS FIN_BOOK_MEMBER (
-                MR_ID TEXT PRIMARY KEY, MR_BOOK_ID TEXT, MR_USER_ID TEXT, MR_ROLE TEXT,
-                MR_STATUS TEXT, MR_INVITE_TOKEN TEXT, MR_INVITE_TIME TEXT, MR_JOIN_TIME TEXT,
-                MR_CREATE_TIME TEXT DEFAULT CURRENT_TIMESTAMP, MR_UPDATE_TIME TEXT
-            )",
-            "CREATE TABLE IF NOT EXISTS FIN_TEMPLATE_ITEM (
-                MR_ID TEXT PRIMARY KEY, MR_BOOK_ID TEXT, MR_ITEM_NAME TEXT, MR_ITEM_TYPE INTEGER,
-                MR_ICON TEXT, MR_SORT TEXT, MR_ARCHIVED INTEGER NOT NULL DEFAULT 0,
-                MR_CREATE_BY TEXT, MR_CREATE_TIME TEXT DEFAULT CURRENT_TIMESTAMP,
-                MR_UPDATE_BY TEXT, MR_UPDATE_TIME TEXT, MR_IS_DELETED INTEGER DEFAULT 0
-            )",
-            "CREATE TABLE IF NOT EXISTS FIN_MONTH_RECORD (
-                MR_ID TEXT PRIMARY KEY, MR_USER_ID TEXT, MR_BOOK_ID TEXT,
-                MR_YEAR INTEGER, MR_MONTH INTEGER,
-                MR_TOTAL_ASSET REAL, MR_TOTAL_LIABILITY REAL, MR_NET_ASSET REAL,
-                MR_MONTH_ON_MONTH REAL, MR_YEAR_ON_YEAR REAL, MR_NOTE TEXT,
-                MR_CREATE_BY TEXT, MR_CREATE_TIME TEXT DEFAULT CURRENT_TIMESTAMP,
-                MR_UPDATE_BY TEXT, MR_UPDATE_TIME TEXT, MR_IS_DELETED INTEGER DEFAULT 0
-            )",
-            "CREATE TABLE IF NOT EXISTS FIN_MONTH_ITEM_RECORD (
-                MR_ID TEXT PRIMARY KEY, MR_BOOK_ID TEXT,
-                MR_YEAR INTEGER, MR_MONTH INTEGER, MR_TEMPLATE_ITEM_ID TEXT, MR_ITEM_VALUE REAL,
-                MR_CREATE_BY TEXT, MR_CREATE_TIME TEXT DEFAULT CURRENT_TIMESTAMP,
-                MR_UPDATE_BY TEXT, MR_UPDATE_TIME TEXT, MR_IS_DELETED INTEGER DEFAULT 0
-            )",
-        ] {
-            db.execute_unprepared(ddl).await.expect("建表失败");
-        }
+        let db = crate::test_support::setup_shared_test_db().await;
 
         let now = Local::now().naive_local();
         // 两个账簿

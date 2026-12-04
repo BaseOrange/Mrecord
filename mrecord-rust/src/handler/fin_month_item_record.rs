@@ -712,10 +712,7 @@ mod tests {
     };
     use axum::extract::State;
     use rust_decimal::Decimal;
-    use sea_orm::{
-        ConnectionTrait, Database, DatabaseConnection, DbBackend, EntityTrait, FromQueryResult,
-        Statement,
-    };
+    use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, FromQueryResult, Statement};
 
     /// 构造 `Decimal`（整数 / 10^scale）。
     fn dec(val: i64, scale: u32) -> Decimal {
@@ -727,22 +724,7 @@ mod tests {
     /// 刻意**不建** `FIN_MONTH_ITEM_RECORD` 表：重算逻辑对齐 Java 后只读汇总记录、
     /// 不再查询下游明细，因此下游明细「不存在 / 已删除」时仍须更新 MoM/YoY。
     async fn setup_db() -> DatabaseConnection {
-        let db = Database::connect("sqlite::memory:")
-            .await
-            .expect("连接内存库失败");
-        db.execute_unprepared(
-            "CREATE TABLE IF NOT EXISTS FIN_MONTH_RECORD (
-                MR_ID TEXT PRIMARY KEY, MR_USER_ID TEXT, MR_BOOK_ID TEXT,
-                MR_YEAR INTEGER, MR_MONTH INTEGER,
-                MR_TOTAL_ASSET REAL, MR_TOTAL_LIABILITY REAL, MR_NET_ASSET REAL,
-                MR_MONTH_ON_MONTH REAL, MR_YEAR_ON_YEAR REAL, MR_NOTE TEXT,
-                MR_CREATE_BY TEXT, MR_CREATE_TIME TEXT DEFAULT CURRENT_TIMESTAMP,
-                MR_UPDATE_BY TEXT, MR_UPDATE_TIME TEXT, MR_IS_DELETED INTEGER DEFAULT 0
-            )",
-        )
-        .await
-        .expect("建表失败");
-        db
+        crate::test_support::setup_test_db().await
     }
 
     /// 写入一条月度汇总记录。totalAsset / totalLiability / note 使用固定的哨兵值，
@@ -1119,35 +1101,7 @@ mod tests {
 
     /// 建好账簿 / 模板项 / 明细三张表，并写入一个属于 u1 的账簿。
     async fn setup_query_db() -> DatabaseConnection {
-        let db = Database::connect("sqlite::memory:")
-            .await
-            .expect("连接内存库失败");
-        for ddl in [
-            "CREATE TABLE IF NOT EXISTS FIN_BOOK (
-                MR_ID TEXT PRIMARY KEY, MR_USER_ID TEXT, MR_BOOK_NAME TEXT,
-                MR_CREATE_BY TEXT, MR_CREATE_TIME TEXT DEFAULT CURRENT_TIMESTAMP,
-                MR_UPDATE_BY TEXT, MR_UPDATE_TIME TEXT, MR_IS_DELETED INTEGER DEFAULT 0
-            )",
-            "CREATE TABLE IF NOT EXISTS FIN_BOOK_MEMBER (
-                MR_ID TEXT PRIMARY KEY, MR_BOOK_ID TEXT, MR_USER_ID TEXT, MR_ROLE TEXT,
-                MR_STATUS TEXT, MR_INVITE_TOKEN TEXT, MR_INVITE_TIME TEXT, MR_JOIN_TIME TEXT,
-                MR_CREATE_TIME TEXT DEFAULT CURRENT_TIMESTAMP, MR_UPDATE_TIME TEXT
-            )",
-            "CREATE TABLE IF NOT EXISTS FIN_TEMPLATE_ITEM (
-                MR_ID TEXT PRIMARY KEY, MR_BOOK_ID TEXT, MR_ITEM_NAME TEXT, MR_ITEM_TYPE INTEGER,
-                MR_ICON TEXT, MR_SORT TEXT, MR_ARCHIVED INTEGER NOT NULL DEFAULT 0,
-                MR_CREATE_BY TEXT, MR_CREATE_TIME TEXT DEFAULT CURRENT_TIMESTAMP,
-                MR_UPDATE_BY TEXT, MR_UPDATE_TIME TEXT, MR_IS_DELETED INTEGER DEFAULT 0
-            )",
-            "CREATE TABLE IF NOT EXISTS FIN_MONTH_ITEM_RECORD (
-                MR_ID TEXT PRIMARY KEY, MR_YEAR INTEGER, MR_MONTH INTEGER, MR_BOOK_ID TEXT,
-                MR_TEMPLATE_ITEM_ID TEXT, MR_ITEM_VALUE REAL,
-                MR_CREATE_BY TEXT, MR_CREATE_TIME TEXT DEFAULT CURRENT_TIMESTAMP,
-                MR_UPDATE_BY TEXT, MR_UPDATE_TIME TEXT, MR_IS_DELETED INTEGER DEFAULT 0
-            )",
-        ] {
-            db.execute_unprepared(ddl).await.expect("建表失败");
-        }
+        let db = crate::test_support::setup_test_db().await;
         db.execute_unprepared(
             "INSERT INTO FIN_BOOK (MR_ID, MR_USER_ID, MR_BOOK_NAME) VALUES ('bk1', 'u1', '我的账簿')",
         )

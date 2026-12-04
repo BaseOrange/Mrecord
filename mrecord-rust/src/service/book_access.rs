@@ -143,29 +143,12 @@ mod tests {
     //!
     //! 对应 MR-06 验收：viewer 接口层不可写、editor 不能删账簿/管成员、非成员无权限。
 
-    use sea_orm::{ConnectionTrait, Database, DatabaseConnection};
+    use sea_orm::{ConnectionTrait, DatabaseConnection};
 
     use super::*;
 
     async fn setup() -> DatabaseConnection {
-        let db = Database::connect("sqlite::memory:")
-            .await
-            .expect("连接内存库失败");
-        for ddl in [
-            "CREATE TABLE FIN_BOOK (
-                MR_ID TEXT PRIMARY KEY, MR_USER_ID TEXT NOT NULL, MR_BOOK_NAME TEXT NOT NULL,
-                MR_CREATE_BY TEXT, MR_CREATE_TIME TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-                MR_UPDATE_BY TEXT, MR_UPDATE_TIME TEXT, MR_IS_DELETED INTEGER NOT NULL DEFAULT 0
-            )",
-            "CREATE TABLE FIN_BOOK_MEMBER (
-                MR_ID TEXT PRIMARY KEY, MR_BOOK_ID TEXT NOT NULL, MR_USER_ID TEXT NOT NULL,
-                MR_ROLE TEXT NOT NULL, MR_STATUS TEXT NOT NULL, MR_INVITE_TOKEN TEXT,
-                MR_INVITE_TIME TEXT, MR_JOIN_TIME TEXT,
-                MR_CREATE_TIME TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, MR_UPDATE_TIME TEXT
-            )",
-        ] {
-            db.execute_unprepared(ddl).await.expect("建表失败");
-        }
+        let db = crate::test_support::setup_test_db().await;
         for sql in [
             "INSERT INTO FIN_BOOK (MR_ID, MR_USER_ID, MR_BOOK_NAME) VALUES ('b1', 'owner', '共享账')",
             "INSERT INTO FIN_BOOK (MR_ID, MR_USER_ID, MR_BOOK_NAME) VALUES ('b2', 'owner', '私有账')",

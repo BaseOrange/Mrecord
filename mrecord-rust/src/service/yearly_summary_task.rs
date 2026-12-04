@@ -287,58 +287,15 @@ mod tests {
 
     use super::*;
     use chrono::NaiveDateTime;
-    use sea_orm::{ConnectionTrait, Database, DbBackend, EntityTrait, FromQueryResult, Statement};
+    use sea_orm::{ConnectionTrait, DbBackend, FromQueryResult, Statement};
 
     /// 建好任务涉及的全部表（用户 / 账簿 / 汇总 / 明细 / 配置），返回内存库连接。
     async fn setup_db() -> DatabaseConnection {
-        let db = Database::connect("sqlite::memory:?cache=shared")
-            .await
-            .expect("连接内存库失败");
-        for ddl in [
-            "CREATE TABLE IF NOT EXISTS SYS_USER (
-                MR_ID TEXT PRIMARY KEY, MR_EMAIL TEXT, MR_PASSWORD TEXT, MR_NICKNAME TEXT,
-                MR_ADMIN INTEGER DEFAULT 0, MR_STATUS INTEGER DEFAULT 0, MR_CANCEL_TIME TEXT,
-                MR_REMIND_ENABLED INTEGER DEFAULT 0, MR_REMIND_DAY INTEGER,
-                MR_CREATE_BY TEXT, MR_CREATE_TIME TEXT DEFAULT CURRENT_TIMESTAMP,
-                MR_UPDATE_BY TEXT, MR_UPDATE_TIME TEXT, MR_IS_DELETED INTEGER DEFAULT 0
-            )",
-            "CREATE TABLE IF NOT EXISTS FIN_BOOK (
-                MR_ID TEXT PRIMARY KEY, MR_USER_ID TEXT, MR_BOOK_NAME TEXT,
-                MR_CREATE_BY TEXT, MR_CREATE_TIME TEXT DEFAULT CURRENT_TIMESTAMP,
-                MR_UPDATE_BY TEXT, MR_UPDATE_TIME TEXT, MR_IS_DELETED INTEGER DEFAULT 0
-            )",
-            "CREATE TABLE IF NOT EXISTS FIN_BOOK_MEMBER (
-                MR_ID TEXT PRIMARY KEY, MR_BOOK_ID TEXT, MR_USER_ID TEXT, MR_ROLE TEXT,
-                MR_STATUS TEXT, MR_INVITE_TOKEN TEXT, MR_INVITE_TIME TEXT, MR_JOIN_TIME TEXT,
-                MR_CREATE_TIME TEXT DEFAULT CURRENT_TIMESTAMP, MR_UPDATE_TIME TEXT
-            )",
-            "CREATE TABLE IF NOT EXISTS FIN_MONTH_RECORD (
-                MR_ID TEXT PRIMARY KEY, MR_USER_ID TEXT, MR_BOOK_ID TEXT,
-                MR_YEAR INTEGER, MR_MONTH INTEGER,
-                MR_TOTAL_ASSET REAL, MR_TOTAL_LIABILITY REAL, MR_NET_ASSET REAL,
-                MR_MONTH_ON_MONTH REAL, MR_YEAR_ON_YEAR REAL, MR_NOTE TEXT,
-                MR_CREATE_BY TEXT, MR_CREATE_TIME TEXT DEFAULT CURRENT_TIMESTAMP,
-                MR_UPDATE_BY TEXT, MR_UPDATE_TIME TEXT, MR_IS_DELETED INTEGER DEFAULT 0
-            )",
-            "CREATE TABLE IF NOT EXISTS FIN_MONTH_ITEM_RECORD (
-                MR_ID TEXT PRIMARY KEY, MR_YEAR INTEGER, MR_MONTH INTEGER, MR_BOOK_ID TEXT,
-                MR_TEMPLATE_ITEM_ID TEXT, MR_ITEM_VALUE REAL,
-                MR_CREATE_BY TEXT, MR_CREATE_TIME TEXT DEFAULT CURRENT_TIMESTAMP,
-                MR_UPDATE_BY TEXT, MR_UPDATE_TIME TEXT, MR_IS_DELETED INTEGER DEFAULT 0
-            )",
-            // SYS_CONFIG：站点地址与管理员邮箱，供邮件模板渲染占位符使用
-            "CREATE TABLE IF NOT EXISTS SYS_CONFIG (
-                MR_ID TEXT PRIMARY KEY, MR_CONFIG_KEY TEXT, MR_CONFIG_VALUE TEXT,
-                MR_REMARK TEXT, MR_CREATE_BY TEXT, MR_CREATE_TIME TEXT DEFAULT CURRENT_TIMESTAMP,
-                MR_UPDATE_BY TEXT, MR_UPDATE_TIME TEXT, MR_IS_DELETED INTEGER DEFAULT 0
-            )",
-        ] {
-            db.execute_unprepared(ddl).await.expect("建表失败");
-        }
+        let db = crate::test_support::setup_shared_test_db().await;
         db.execute_unprepared(
-            "INSERT INTO SYS_CONFIG (MR_ID, MR_CONFIG_KEY, MR_CONFIG_VALUE)
-             VALUES ('cfg-site', 'webSite', 'https://mrecord.example.com'),
-                    ('cfg-admin', 'adminMail', 'admin@mrecord.example.com')",
+            "INSERT OR REPLACE INTO SYS_CONFIG (MR_ID, MR_CONFIG_KEY, MR_CONFIG_VALUE, MR_IS_DELETED)
+             VALUES ('cfg-site', 'webSite', 'https://mrecord.example.com', 0),
+                    ('cfg-admin', 'adminMail', 'admin@mrecord.example.com', 0)",
         )
         .await
         .expect("写入站点配置失败");
