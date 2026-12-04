@@ -13,11 +13,13 @@
 
 <p align="center">
   一套前端 + Rust 主后端（Java 版维护模式）+ SQLite 的快照式月度记账服务。<br/>
-  多用户、多账簿、环比同比数据分析、一键导出、月度提醒（邮件 + Bark/ntfy/企业微信/飞书/Telegram/Webhook）
+  多用户、多账簿、环比同比数据分析、CSV 历史导入、一键导出、多通道提醒（邮件 + Bark/ntfy/企业微信/飞书/Telegram/Webhook）<br/>
+  支持 Docker / 飞牛 fnOS / 单二进制自托管，数据只留在自己手里。
 </p>
 
 
 <p align="center">
+  <a href="https://github.com/BaseOrange/Mrecord/releases"><img alt="Release" src="https://img.shields.io/github/v/release/BaseOrange/Mrecord?style=for-the-badge"></a>
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/License-MIT-green?style=for-the-badge"></a>
 </p>
 
@@ -33,15 +35,17 @@
 - [Mrecord 是什么](#mrecord-是什么)
 - [为什么是 Mrecord](#为什么是-mrecord)
 - [功能特性](#功能特性)
+- [界面预览](#界面预览)
 - [双后端架构](#双后端架构)
 - [部署指南](#部署指南)
 - [构建与打包](#构建与打包)
 - [项目结构](#项目结构)
 - [技术栈](#技术栈)
+- [版本升级与迁移](#版本升级与迁移)
 - [参与贡献](#参与贡献)
 - [贡献者](#贡献者)
-- [Star 历史](#star-历史)
 - [开源协议](#开源协议)
+- [Star 历史](#star-历史)
 
 ---
 
@@ -80,16 +84,19 @@ Mrecord 是你的专属月度财务管理助手，告别繁琐，轻松管控资
 
 - **注册 / 登录 / 邮箱激活 / 找回密码 / 修改密码 / 注销账户** —— 完整的账号生命周期，邮件令牌全程闭环。
 - **多用户数据隔离** —— 每个用户只能看到自己的账簿与记录。
-- **管理员体系** —— 内置管理后台，可管理用户、查看操作审计日志、配置站点与邮件服务。
+- **管理员体系** —— 内置管理后台，可管理用户、查看操作审计日志、配置站点与邮件服务、检查版本更新，以及备份 / 恢复数据库。
 
 ### 🗂️ 账簿与模板项
 
 - **多账本支持** —— 可创建多个独立账本，分类管理不同场景财务（如个人、家庭、备用金等），清晰区分，互不干扰。
 - **自定义模板项** —— 每个账本可定义资产 / 负债 / 仅记录三类条目，自带图标与排序，支持拖拽调整，记账时按模板逐项填写即可。
+- **账户归档** —— 销户、换卡的账户可归档，从新月份表单里隐藏，历史月份、统计与导出不受影响；模板页可随时恢复。
 
 ### 📸 月度快照记账
 
 - **按月记录各账户余额** —— 告别逐笔流水，一个月份只存一份余额快照，自动汇总当月总资产、总负债与净资产。
+- **上月余额自动带入** —— 切到一个尚无记录的月份时，自动沿用上一个自然月的余额，只需修改本月变动的账户，并提供「清空重填」。
+- **异常金额二次确认** —— 保存前对比上月值：绝对差额 > 1000 且变化幅度 > 30%，或上月非 0、本月清为 0，都会弹出确认框，避免多敲一个 0。
 
 ### 📊 数据分析统计
 
@@ -102,19 +109,47 @@ Mrecord 是你的专属月度财务管理助手，告别繁琐，轻松管控资
 - **异步导出任务** —— 提交导出请求后后台生成 Excel，任务列表可查进度，完成后邮件附件送达。
 - **批量 / 自定义导出** —— 支持导出单个账簿或用户全部账簿（一个账簿一个 Sheet），灵活备份，数据管理更自主。
 
+### 📥 历史数据导入
+
+- **CSV 一键导入** —— 老用户不必手敲历史月份：按当前账簿模板生成 CSV 空表，填好后上传，前端本地解析并预览。
+- **字段映射与校验** —— CSV 账户名可映射到现有模板项或直接新建；逐行提示缺月份、重复行、非法金额与未知账户。
+- **冲突策略可选** —— 「跳过已有月份」或「覆盖已有月份」；后端在单事务内完成校验、建项与写明细，失败整体回滚。
+
 ### 💾 数据备份与恢复
 
 - **管理员全量备份** —— 管理中心「数据备份」页可一键下载当前数据库，也可下载历史自动备份。
 - **上传恢复** —— 上传 `.db` 文件后校验文件头、完整性、必需表、schema 版本与迁移校验和，通过后自动备份当前库并写入待恢复文件，重启生效。
-- **每日自动备份** —— 启动 10 分钟后首次执行，之后每 24 小时一次，默认保留最近 7 份；文件名带时间戳与版本号。
+- **每日自动备份** —— 启动 10 分钟后首次执行，之后每 24 小时一次，默认保留最近 7 份，写入 `backups/`；文件名带时间戳与版本号。
 - **误操作兜底** —— 恢复失败或文件非法时保留原库；每次恢复前自动生成 `pre-restore-*` 快照。
 
-### 📧 邮件提醒
+### 🔐 隐私与安全
+
+- **金额默认隐藏** —— 首页 / 统计 / 账簿等一级页面金额默认显示为 `¥ ••••`，顶栏眼睛图标随时切换；每次启动 / 刷新都从隐藏开始，不持久化。
+- **密钥脱敏** —— 通知渠道的设备 key、token、Webhook 地址与签名密钥在接口返回中统一脱敏，保存时 `******` 表示沿用旧值。
+- **登录态统一处理** —— 业务码 `11003`（登录过期）与 HTTP 401 统一清理本地状态并跳回登录页，并发请求只提示一次。
+
+### 📧 提醒与通知
 
 - **月度记账提醒** —— 自定义提醒日期，到点自动推送提醒邮件，避免遗漏。
 - **多渠道推送** —— 邮件之外可配置 Bark、ntfy、企业微信群机器人、飞书群机器人、Telegram Bot 与通用 Webhook；支持逐渠道「发送测试」，密钥脱敏返回。
 - **年度财务总结** —— 每个财务年度伊始，自动汇总上一年度资产变动并发送总结邮件。
 - **全链路邮件** —— 注册欢迎、账号激活、密码重置、导出完成，均走统一邮件模板。
+
+---
+
+<a name="界面预览"></a>
+
+# 界面预览
+
+| 首页 | 统计 | 账簿 |
+|:---:|:---:|:---:|
+| ![首页](README/screenshots/desktop/01-home.png) | ![统计](README/screenshots/desktop/02-stats.png) | ![账簿](README/screenshots/desktop/04-books.png) |
+
+| 移动端首页 | 账簿详情 | 我的 |
+|:---:|:---:|:---:|
+| ![移动端首页](README/screenshots/mobile/01-home.png) | ![账簿详情](README/screenshots/mobile/03-book-stats.png) | ![我的](README/screenshots/mobile/05-profile.png) |
+
+> 截图使用演示数据；金额默认隐藏，图中的数字仅用于展示。
 
 ---
 
@@ -126,17 +161,17 @@ Mrecord 后端有 **Rust 主开发版**与 **Java 维护版**两套实现，共�
 
 |              | Rust 版（当前推荐）                                | Java 版                                         |
 |--------------|------------------------------------------------|-------------------------------------------------|
-| **状态**     | 唯一主开发线，v2.3+ 新功能只在此实现              | 冻结在 v2.2.x，维护模式：仅安全与数据兼容修复          |
-| **技术栈**   | axum 0.8 + sea-orm + tokio                     | Spring Boot 4 + MyBatis-Flex                    |
+| **状态**     | 唯一主开发线，v2.3+ 新功能只在此实现              | 冻结在 v2.2.1，维护模式：仅安全与数据兼容修复          |
+| **技术栈**   | axum 0.8 + sea-orm 2 + tokio                   | Spring Boot 4.1 + MyBatis-Flex 1.11              |
 | **默认端口** | `2333`（`MRECORD_PORT` 可改）                     | `2333`                                          |
-| **数据目录** | `./data.db` + `./exports/`                     | `./data/mrecord.db`                             |
+| **数据目录** | `./data.db` + `./exports/` + `./backups/`      | `./data/mrecord.db`                             |
 | **前端嵌入** | **编译期**内嵌进二进制（`include_dir!`），单文件部署 | 作为 classpath 静态资源打包进 jar                     |
 | **运行依赖** | 无（musl 静态链接单二进制，开箱即用）                    | 需 JDK 17                                        |
 | **构建工具** | Cargo / Docker 多阶段构建                        | Maven / Docker                                  |
 
 > 两版后端的 API 前缀均为 `/api/v2`，且**统一使用 POST**（含查询类接口），返回体均为 `{ code, message, data }`，前端无需为后端版本做任何适配。
 >
-> v2.2.x 及之前的表结构保持一致（表名 / 列名大写命名），同一份 SQLite 数据库可直接沿用。Rust 新版本升级 schema 后，冻结的 Java 版会按版本检查拒绝打开该库，这是预期行为。
+> v2.2.x 及之前的表结构保持一致（表名 / 列名大写命名），同一份 SQLite 数据库可直接沿用。Rust 版 v2.3.0 起引入版本化 schema 迁移（当前版本 3），冻结的 Java 版会按版本检查拒绝打开升级后的库，这是预期行为。
 >
 > **Java 版进入维护模式（2026-12）**：v2.3 起不再同步新功能，仅修复安全漏洞与数据兼容问题；日常使用建议选择 Rust 版。
 
@@ -146,11 +181,11 @@ Mrecord 后端有 **Rust 主开发版**与 **Java 维护版**两套实现，共�
 
 # 部署指南
 
-Mrecord 是一个**自托管 Web 服务**，部署后在浏览器中访问对应端口即可使用。以下按推荐程度给出三种方式。
+Mrecord 是一个**自托管 Web 服务**，前端已内嵌进后端，部署后在浏览器打开对应地址即可使用；数据库是单个 SQLite 文件，备份就是复制文件。以下按推荐程度给出四种方式。
 
 ## 方式一：Docker 部署 Rust 版（推荐）
 
-单二进制、无运行时依赖、前端已内嵌，是 deployment 最省心的版本。
+单二进制、无运行时依赖、前端已内嵌，是最省心的独立部署方式。
 
 ```bash
 # 1. 构建前端（vite outDir 已指向 ../mrecord-rust/static/）
@@ -162,7 +197,7 @@ yarn install && yarn build
 cd ../mrecord-rust
 docker build -t mrecord-rust .
 
-# 3. 运行容器：映射 2333 端口，命名数据卷持久化 data.db 与 exports/
+# 3. 运行容器：映射 2333 端口，命名数据卷持久化 data.db / exports/ / backups/
 docker volume create mrecord-data-rs
 docker run -d -p 2333:2333 -v mrecord-data-rs:/app --name mrecord-rust mrecord-rust
 ```
@@ -183,37 +218,64 @@ docker run -d -p 2333:2333 -v mrecord-data-rs:/app --name mrecord-rust mrecord-r
 | `MRECORD_DB_PATH` | SQLite 数据库文件路径（备份 / 恢复跟随此路径） | `data.db` |
 | `MRECORD_BACKUP_DIR` | 备份目录                        | `backups` |
 | `MRECORD_BACKUP_RETENTION` | 自动备份保留份数（最小 1）          | `7` |
-| `RUST_LOG`        | 日志级别，如 `mrecord_rust=info`                    | 镜像内置默认值       |
+| `RUST_LOG`        | 日志级别，如 `mrecord_rust=info`；排查请求日志用 `debug`   | 镜像内置默认值       |
 
-## 方式二：Docker 部署 Java 版
+## 方式二：飞牛 fnOS 应用（NAS 推荐）
+
+在 fnOS 应用中心手动安装对应架构的 `.fpk`：
+
+| 架构 | 安装包 |
+| --- | --- |
+| x86_64 | `mrecord-fnos-2.3.0-x86.fpk` |
+| aarch64 | `mrecord-fnos-2.3.0-arm.fpk` |
+
+- 安装包从 [GitHub Releases](https://github.com/BaseOrange/Mrecord/releases) 下载，已带开发者签名；本地打包产出的是 `mrecord-fnos-x86.fpk` / `-arm.fpk`，发版时按版本号重命名。
+- 使用 fnOS 统一网关（`/app/mrecord-fnos`），**不占用宿主机端口**，可与 Docker 版同时运行、数据互不影响。
+- 数据保存在「应用文件 → `mrecord-fnos` → `data` → `data.db`」；升级只替换程序，不会主动改动数据库。
+- 装错架构会在安装阶段报错；升级前建议先复制一份 `data.db`。
+
+打包流程、网关注册与升级细节见 [`mrecord-fnos/README.md`](mrecord-fnos/README.md)。
+
+## 方式三：预编译单二进制（Linux）
+
+从 [Releases](https://github.com/BaseOrange/Mrecord/releases) 下载对应架构的 musl 静态二进制（2.3.0 起提供）：
+
+```bash
+# x86_64；aarch64 设备用 mrecord-rust-2.3.0-aarch64-musl
+chmod +x mrecord-rust-2.3.0-x86_64-musl
+
+# 仅本机访问（默认 127.0.0.1:2333）
+./mrecord-rust-2.3.0-x86_64-musl
+
+# 局域网 / 公网访问
+MRECORD_HOST=0.0.0.0 ./mrecord-rust-2.3.0-x86_64-musl
+```
+
+前端已内嵌，运行目录下会自动生成 `data.db`、`exports/` 与 `backups/`。下载页附 `sha256sums.txt`，可用 `shasum -a 256 -c sha256sums.txt` 校验。
+
+## 方式四：Java 版（维护模式，v2.2.1）
+
+Java 版冻结在 v2.2.1，仅建议已部署 Java 版的用户继续使用；v2.3+ 新功能不会同步。
 
 ```bash
 cd Mrecord/mrecord-java
+mvn clean install          # 产物：target/mrecord-2.2.1.jar
+java -jar target/mrecord-2.2.1.jar     # http://localhost:2333
 
-# 1. 打包后端（需 JDK 17 环境）
-mvn clean install          # 产物：target/mrecord-1.0.0.jar
-
-# 2. 构建并运行（构建上下文为项目根目录）
+# 或 Docker（构建上下文为项目根目录）
 cd ..
 docker build -t mrecord -f dockerfile .
 docker run -d -p 2333:2333 -v ./mrecord-data:/app/data --name mrecord mrecord
 ```
 
-## 方式三：直接运行预编译 jar
+数据库位于 `./data/mrecord.db`（容器内 `/app/data`）。被 Rust v2.3 升级过的库 schema 为 3，Java 版会拒绝启动。
 
-[v1.0.0](https://github.com/BaseOrange/Mrecord/releases/tag/v1.0.0) 发布了 Java 版 jar（内含前端，约 77MB），下载后可直接运行：
-
-```bash
-java -jar mrecord-1.0.0.jar        # 启动后访问 http://localhost:2333
-```
-
-从 [GitHub Releases](https://github.com/BaseOrange/Mrecord/releases) 可浏览所有版本。
-
-### 前置条件
+## 前置条件
 
 - **Docker 部署**：Docker 20+（Rust 版需能访问 Docker Hub 拉取 `rust:alpine` / `alpine` 基础镜像）
-- **源码构建**：Node.js 20.19+（Vite 8 要求）与 JDK 17（仅 Java 版）/ Rust toolchain（仅 Rust 版）
-- MacOS、Windows 10+ 或 Linux
+- **源码构建**：Node.js 20.19+（Vite 8 要求）、Rust 1.85+（edition 2024）；Java 版另需 JDK 17
+- **打包 fnOS / 单二进制**：`cargo-zigbuild`、`zig`、`fnpack`（>= 1.3.3，仅打 fpk 时需要）
+- macOS、Windows 10+ 或 Linux
 
 ---
 
@@ -221,7 +283,7 @@ java -jar mrecord-1.0.0.jar        # 启动后访问 http://localhost:2333
 
 # 构建与打包
 
-#### 前端（两个后端共用）
+## 前端（两个后端共用）
 
 ```bash
 cd Mrecord/mrecord-vue
@@ -243,7 +305,7 @@ yarn typecheck
 
 > 前端调试日志（如 `[MR-SAVE]`）默认只在开发环境输出；生产排查时在浏览器控制台执行 `localStorage.setItem('MRECORD_DEBUG', '1')` 并刷新即可打开，排查完执行 `localStorage.removeItem('MRECORD_DEBUG')` 关闭。
 
-#### Rust 后端
+## Rust 后端
 
 > 前端产物在**编译期**内嵌进 Rust 二进制（`include_dir!`），因此构建后端前必须先构建前端：
 
@@ -262,21 +324,46 @@ cargo build --release   # 生产构建
 `cargo check` / `cargo test`）。设置环境变量 `MRECORD_STATIC_DIR=/path/to/static`
 可切回运行时读盘，在不重编译后端的前提下替换前端。
 
-数据库在首次启动时自动由 `schema.sql` 建表，无需单独执行迁移；删除 `data.db` 即可重置。
+数据库在首次启动时自动由 `schema.sql` 建表，并按 `migrations/` 顺序执行版本化迁移，无需手动操作；删除 `data.db` 即可重置（同时会丢失全部数据）。
 
-#### Java 后端
+## 单二进制与 fnOS 安装包
+
+Rust 版可交叉编译为 Linux musl 静态二进制：
+
+```bash
+cd Mrecord/mrecord-rust
+cargo install cargo-zigbuild
+
+cargo zigbuild --release --target x86_64-unknown-linux-musl
+# aarch64 设备：--target aarch64-unknown-linux-musl
+```
+
+飞牛 fnOS 安装包由 `mrecord-fnos/scripts/build.sh` 一键产出（x86 / arm 两个签名 fpk，自动处理网关前缀）：
+
+```bash
+cd Mrecord/mrecord-fnos
+./scripts/build.sh              # 双架构全流程
+./scripts/build.sh x86_64       # 只出 x86 包
+./scripts/build.sh --nosign     # 本地调试，不签名
+```
+
+> 打包依赖 `cargo-zigbuild`、`zig`、`fnpack`（>= 1.3.3），脚本会先构建网关版前端、再交叉编译两个 musl 二进制，最后恢复 `static/` 为默认构建；细节见 [`mrecord-fnos/README.md`](mrecord-fnos/README.md)。
+
+> ⚠️ 前端与邮件模板均为**编译期内嵌**，必须先 `yarn build` 再编译 Rust；网关版与默认 base 版前端不可混用，否则会出现资源 404。
+
+## Java 后端
 
 ```bash
 cd Mrecord/mrecord-java
 
-# 安装依赖并打包（需 JDK 17 环境）
-mvn clean install          # 产物：target/mrecord-1.0.0.jar
+# 安装依赖并打包（需 JDK 17 环境；Java 版冻结在 2.2.1）
+mvn clean install          # 产物：target/mrecord-2.2.1.jar
 
 # 本地运行
-java -jar target/mrecord-1.0.0.jar     # http://localhost:2333
+java -jar target/mrecord-2.2.1.jar     # http://localhost:2333
 ```
 
-数据库表结构在启动时由 `spring.sql.init` 自动执行 `schema.sql` 初始化，无需手动建表。
+数据库表结构在启动时由 `spring.sql.init` 自动执行 `schema.sql` 初始化，无需手动建表；Java 版不包含 v2.3+ 的新表与新列，被 Rust 版升级过的库会被拒绝打开。
 
 ---
 
@@ -288,106 +375,79 @@ java -jar target/mrecord-1.0.0.jar     # http://localhost:2333
 Mrecord/
 ├── README.md                       # 项目主文档
 ├── LICENSE                         # MIT 开源协议
-├── dockerfile                      # Java 版容器构建文件
+├── dockerfile                      # Java 版容器构建文件（v2.2.1）
+├── manifest                        # fnOS 安装包描述模板（版本号随发版同步）
 ├── .gitignore                      # Git 忽略规则
-├── README/                         # 文档图片资源
+├── README/                         # 文档资源（README 引用的图片统一放这里）
 │   ├── logo1.png
-│   └── promotion.png
+│   ├── promotion.png
+│   └── screenshots/                # 界面预览截图（desktop / mobile）
+├── docs/                           # 发版文档与路线图（release-2.3.0.md / TODO.md）
+├── screenshots/                    # 其余界面截图与营销素材（未被 README 引用）
+├── release-assets/                 # 本地发布产物聚合目录（gitignore）
 │
-├── mrecord-rust/                    # 后端服务 - Rust 版（axum + sea-orm，当前推荐）
-│   ├── Cargo.toml                  # Rust 工程配置（edition 2024）
+├── mrecord-rust/                   # 后端 - Rust 版（axum + sea-orm 2，唯一主开发线）
+│   ├── Cargo.toml                  # Rust 工程配置（edition 2024，版本 2.3.0）
 │   ├── Cargo.lock                  # 依赖锁定文件
 │   ├── Dockerfile                  # 多阶段构建（rust:alpine 编译 → alpine 运行）
-│   ├── build.rs                    # 静态资源构建守卫（static/ 缺失时生成占位页）
-│   ├── schema.sql                  # 建表脚本（启动时经 include_str! 自动执行）
+│   ├── build.rs                    # 静态资源守卫 + 编译期扫描迁移目录
+│   ├── schema.sql                  # v1 基线建表脚本（include_str! 内嵌）
+│   ├── migrations/                 # 版本化迁移 V2、V3 …（启动时按序执行并校验 SHA-256）
 │   ├── rustfmt.toml                # 代码格式配置
-│   ├── resources/                  # 编译期内嵌的资源
-│   │   └── mail/                   # 邮件模板（注册 / 激活 / 提醒 / 导出 / 年度总结 …）
-│   ├── static/                     # 前端构建产物（include_dir! 内嵌，gitignore 忽略）
+│   ├── resources/mail/             # 邮件模板（注册 / 激活 / 提醒 / 导出 / 年度总结 …）
+│   ├── static/                     # 前端构建产物（include_dir! 内嵌，gitignore）
+│   ├── backups/                    # 运行时自动备份（gitignore）
 │   └── src/
-│       ├── main.rs                 # 应用入口（建库 → 加载配置 → 路由 → 绑定端口）
+│       ├── main.rs                 # 入口（恢复待还原库 → 建库 → 迁移 → 路由 → 监听）
 │       ├── db.rs                   # SQLite 连接、schema 初始化、金额列类型补丁
+│       ├── migration/              # 迁移执行器、版本校验与校验和
 │       ├── config.rs               # 安全配置（JWT 密钥 / 过期时长，从 SYS_CONFIG 加载）
-│       ├── error.rs                # AppError：统一错误响应（对应 Java 全局异常处理）
-│       ├── static_files.rs         # 前端静态资源托管（内嵌 / MRECORD_STATIC_DIR 覆盖）
-│       ├── router/                 # 路由表（/api/v2 前缀，注册全部接口）
-│       ├── handler/                # 请求处理器（对齐 Java 各 Controller）
-│       ├── service/                # 业务逻辑 + 定时任务（月度提醒 / 年度总结 / 注销清理 / 导出）
-│       ├── model/                  # 请求 / 响应 DTO（与实体解耦）
-│       ├── entity/                 # sea-orm 实体，一表一文件（含 SYS_BACKUP_* 备份表）
-│       ├── common/                 # 统一响应体、状态码、金额序列化、分页、用户上下文
-│       ├── constant/               # 领域常量与状态枚举
-│       ├── middleware/             # 中间件（操作日志审计）
-│       └── util/                   # 工具（JWT、令牌、任务调度）
+│       ├── error.rs                # AppError：统一错误响应
+│       ├── static_files.rs         # 静态资源托管（内嵌 / MRECORD_STATIC_DIR 覆盖）
+│       ├── router/ handler/        # 路由表（/api/v2）与请求处理器
+│       ├── service/                # 业务逻辑 + 定时任务（提醒 / 年度总结 / 备份 / 导出）
+│       ├── model/ entity/          # 请求响应 DTO 与 sea-orm 实体
+│       ├── common/ constant/       # 统一响应体、金额序列化、常量枚举
+│       └── middleware/ util/       # 审计中间件与 JWT / 令牌等工具
 │
-├── mrecord-java/                   # 后端服务 - Java 版（Spring Boot 4）
-│   ├── pom.xml                     # Maven 构建配置
-│   ├── src/
-│   │   ├── main/
-│   │   │   ├── java/com/dcz/mrecord/
-│   │   │   │   ├── Application.java          # 应用入口
-│   │   │   │   ├── bo/                       # 业务对象（邮件 / 站点配置）
-│   │   │   │   ├── common/                   # 响应封装、状态码、用户上下文、管理员校验
-│   │   │   │   ├── config/                   # Spring 配置（异步、Web、MyBatisFlex、SPA 转发 …）
-│   │   │   │   ├── constant/                 # 常量与枚举定义
-│   │   │   │   ├── controller/               # 控制器层（REST API）
-│   │   │   │   ├── dto/                      # 数据传输对象 (DTO)
-│   │   │   │   ├── entity/                   # 数据库实体类
-│   │   │   │   │   └── backup/               # 备份表实体（SYS_BACKUP_*）
-│   │   │   │   ├── exception/                # 全局异常处理
-│   │   │   │   ├── interceptor/              # 拦截器（登录 / 管理员 / 日志 / 审计字段）
-│   │   │   │   ├── mapper/                   # MyBatis-Flex 数据访问层
-│   │   │   │   ├── service/                  # 业务逻辑层（接口 + impl）
-│   │   │   │   ├── task/                     # 定时任务（月度提醒 / 年度总结 / 注销清理）
-│   │   │   │   └── util/                     # 工具类（JWT 等）
-│   │   │   └── resources/
-│   │   │       ├── application.yaml          # 主配置（端口 2333、SQLite、Druid 连接池）
-│   │   │       ├── schema.sql                # 建表脚本（启动时自动执行）
-│   │   │       ├── mail/                     # 邮件模板
-│   │   │       ├── mapper/                   # MyBatis XML 映射文件
-│   │   │       └── static/                   # 前端构建产物（classpath 静态资源）
-│   │   └── test/                             # 单元测试
-│   └── target/                               # Maven 构建输出目录
+├── mrecord-java/                   # 后端 - Java 版（Spring Boot 4.1，冻结在 2.2.1）
+│   ├── pom.xml
+│   └── src/main/
+│       ├── java/com/dcz/mrecord/   # controller / service / mapper / entity / task / util …
+│       └── resources/
+│           ├── application.yaml    # 主配置（端口 2333、SQLite、Druid）
+│           ├── schema.sql          # 建表脚本（启动时自动执行）
+│           ├── db/migration/       # 冻结线的兼容迁移
+│           ├── mail/               # 邮件模板
+│           ├── mapper/             # MyBatis XML 映射
+│           └── static/             # 前端构建产物（classpath 静态资源）
 │
 ├── mrecord-vue/                    # 前端应用（Vue 3 + TypeScript）
-│   ├── package.json                # 项目依赖配置
-│   ├── yarn.lock                   # Yarn 依赖锁定
-│   ├── vite.config.ts              # Vite 构建配置（outDir → ../mrecord-rust/static）
-│   ├── index.html                  # 入口 HTML
-│   ├── tsconfig*.json              # TypeScript 配置
-│   ├── auto-imports.d.ts           # 自动导入类型声明
-│   ├── components.d.ts             # 组件类型声明
-│   ├── .env / .env.development / .env.production   # 环境变量
-│   ├── doc/                        # 前端文档（环境变量 / 快速参考 / 安全说明）
+│   ├── package.json                # 依赖配置（版本 2.3.0）
+│   ├── yarn.lock
+│   ├── vite.config.ts              # outDir → ../mrecord-rust/static
+│   ├── index.html / tsconfig*.json
+│   ├── auto-imports.d.ts / components.d.ts
+│   ├── .env / .env.development / .env.production
+│   ├── doc/                        # 环境变量 / 快速参考 / 安全说明
 │   ├── public/                     # 静态资源（不经过编译）
-│   └── src/
-│       ├── App.vue                 # 根组件
-│       ├── main.ts                 # 入口脚本（Varlet 主题配置）
-│       ├── style.css               # 全局样式
-│       ├── api/                    # API 接口封装
-│       │   ├── modules/            # 按模块拆分的 API（book / user / config / export …）
-│       │   ├── types.ts            # API 类型定义
-│       │   └── index.ts            # 统一导出
-│       ├── assets/                 # 静态资源（图片、用户协议 Markdown）
-│       ├── components/             # 公共组件（PageHeader / BookCard / TrendChart / IconPicker …）
-│       ├── router/                 # Vue Router 路由配置与导航守卫
-│       ├── stores/                 # Pinia 状态管理
-│       ├── types/                  # TypeScript 类型声明
-│       ├── utils/                  # 工具函数（请求封装 / 格式化 / 安全处理）
-│       └── views/                  # 页面视图（首页 / 统计 / 账簿 / 记账 / 导出 / 管理后台 …）
+│   └── src/                        # api / assets / components / router / stores / types / utils / views
+│
+├── mrecord-fnos/                   # 飞牛 fnOS 打包（manifest / cmd / wizard / scripts/build.sh）
+│   └── README.md                   # fnOS 打包、统一网关与升级说明
 │
 ├── mrecord-sql/                    # 数据库脚本（历史归档）
 │   ├── README.md                   # 脚本执行顺序说明
 │   └── all/DDL/ddl.sql             # 全量建表脚本
 │
-└── mrecord-portal/                 # 静态门户/落地页
+└── mrecord-portal/                 # 静态门户 / 落地页
     ├── index.html                  # 门户首页
     ├── 404.html                    # 自定义 404 页面
     ├── logo.jpg
     └── xct.png
 ```
 
-> 💡 两个后端启动时均会**自动初始化 SQLite 表结构**，日常使用无需手动执行 `mrecord-sql/` 中的脚本，该目录仅作历史归档保留。
+> 💡 Rust 版启动时会自动建表并按 `migrations/` 顺序迁移；Java 版由 `spring.sql.init` 执行 `schema.sql` 初始化。`mrecord-sql/` 仅作历史归档，日常无需手动执行。
 
 ---
 
@@ -395,15 +455,25 @@ Mrecord/
 
 # 技术栈
 
-| 分类              | 技术                                                     |
-|-----------------|--------------------------------------------------------|
-| 后端 Rust 版（推荐）   | Rust (edition 2024)、axum 0.8、sea-orm 1、tokio、rust_xlsxwriter、lettre |
-| 后端 Java 版       | JDK 17、Spring Boot 4.0.6、MyBatis-Flex 1.11.7、Druid、jjwt、Apache Fesod |
-| 后端构建工具          | Cargo / Maven 3.9                                      |
-| 前端技术栈           | Vue 3.5、TypeScript 6、Pinia 3、Vue Router 4、Varlet UI 3、Chart.js 4、Axios |
-| 前端构建工具          | Vite 8（需 Node.js 20.19+）                                 |
-| 数据库             | SQLite（WAL 模式，两版后端表结构兼容）                                |
-| 容器化             | Docker（多阶段构建）                                           |
+| 分类                   | 技术                                                                 |
+|----------------------|--------------------------------------------------------------------|
+| 后端 Rust 版（主开发线）      | Rust (edition 2024)、axum 0.8、sea-orm 2、tokio、rust_xlsxwriter、lettre |
+| 后端 Java 版（维护模式，2.2.1） | JDK 17、Spring Boot 4.1、MyBatis-Flex 1.11、Druid、jjwt 0.13、Apache Fesod 2.0 |
+| 数据层                  | SQLite（WAL 模式）、版本化迁移（`mrecord-rust/migrations/`）                 |
+| 前端技术栈                | Vue 3.5、TypeScript 6、Pinia 4、Vue Router 5、Varlet UI 3.20、Chart.js 4、Axios |
+| 构建工具                 | Cargo、Maven 3.9、Vite 8（需 Node.js 20.19+）                              |
+| 打包 / 部署              | Docker 多阶段构建、cargo-zigbuild（musl 单文件）、fnpack（飞牛 fnOS fpk）           |
+
+---
+
+<a name="版本升级与迁移"></a>
+
+# 版本升级与迁移
+
+- **数据库自动迁移**：Rust 版每次启动时先执行 `schema.sql`（v1 基线，幂等），再按版本号依次执行 `migrations/V{n}__*.sql`，并把版本与 SHA-256 校验和记录在 `SYS_MIGRATION`。迁移文件被篡改或缺失时服务拒绝启动，执行失败自动回滚事务。
+- **升级步骤**：停止服务 → 替换二进制 / 安装包 → 重新启动（迁移自动完成）。库结构高于程序支持的 `schema` 版本时同样拒绝启动，请勿降级运行。
+- **数据备份**：升级前建议在「设置 → 系统备份」手动备份一次；系统也会每 24 小时自动备份到 `backups/`（保留 7 份）。恢复操作写入待还原状态，重启后生效，原库会保留为 `pre-restore-*` 兜底。
+- **版本检查**：设置页可检查 GitHub Releases 最新版本，结果缓存 24 小时，不自动下载升级。
 
 ---
 
@@ -418,6 +488,8 @@ Mrecord/
 3. 提交你的更改 (`git commit -m 'Add some amazing feature'`)
 4. 推送到分支 (`git push origin feature/amazing-feature`)
 5. 打开一个 Pull Request
+
+> 📌 新功能请面向 **Rust 后端 + Vue 前端** 提交；Java 版仅接受安全修复与数据兼容性补丁。后端提交前请通过 `cargo fmt`、`cargo clippy` 与 `cargo test`，前端请通过 `yarn lint` 与 `yarn build`；数据库变更需新增 `migrations/V{n}__描述.sql`，不要修改已发布的迁移文件。
 
 ---
 
@@ -452,17 +524,7 @@ Mrecord/
    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=BaseOrange/Mrecord&type=Date" />
    <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=BaseOrange/Mrecord&type=Date" />
  </picture>
-
 </a>
 
----
 
-<p>
-作者的文采实在是太差，所以Readme模板是抄的Netcatty项目的哈哈哈哈。
-</p>
-<p>
-我特喜欢Netcatty，媲美Termius欢迎大家去Start一下他的项目
-</p>
-<p>
-项目地址：https://github.com/binaricat/Netcatty  
-</p>
+
