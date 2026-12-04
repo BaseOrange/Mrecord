@@ -23,7 +23,6 @@ use crate::{
     },
     entity::{
         fin_book,
-        fin_book::{Column as BookCol, Entity as BookEntity},
         fin_month_item_record::{
             ActiveModel as MonthItemActive, Column as MonthItemCol, Entity as MonthItemEntity,
         },
@@ -45,12 +44,9 @@ fn param_err(msg: impl Into<String>) -> AppError {
     }
 }
 
-/// 校验账簿存在且属于当前登录用户。
+/// 校验用户对账簿拥有编辑权限（写入明细、导入历史数据）。
 ///
-/// 【有意收紧】Java 的查询接口（`queryByBookIdAndMonth` / `queryAllByBookId`）只校验
-/// 账簿ID 非空（`checkBookId`），查询时不带 `userId` 过滤，任意登录用户猜对 `bookId`
-/// 即可读取他人数据（IDOR 越权读取）。Rust 要求账簿必须属于当前登录用户，否则返回
-/// `FinBookNotFound`。
+/// 【MR-06】改为成员校验：账簿所有者与 editor 可写，viewer 只读。
 pub(crate) async fn check_book_ownership<C>(
     db: &C,
     book_id: &str,
@@ -59,13 +55,13 @@ pub(crate) async fn check_book_ownership<C>(
 where
     C: ConnectionTrait,
 {
-    let book = BookEntity::find_by_id(book_id.to_string())
-        .filter(BookCol::UserId.eq(user_id))
-        .filter(BookCol::IsDeleted.eq(0))
-        .one(db)
-        .await?
-        .ok_or(AppError::ResCode(ResCode::FinBookNotFound))?;
-
+    let (book, _) = crate::service::book_access::check_book_access(
+        db,
+        book_id,
+        user_id,
+        crate::service::book_access::BookRole::Editor,
+    )
+    .await?;
     Ok(book)
 }
 
@@ -591,7 +587,13 @@ pub async fn query_month_item(
     let month = params.month.ok_or_else(|| param_err("月份不能为空"))?;
 
     // 【有意收紧】账簿归属校验：修复 Java `queryByBookIdAndMonth` 的 IDOR 越权读取（见 check_book_ownership）
-    let _ = check_book_ownership(&state.db, book_id, &user_id).await?;
+    let _ = crate::service::book_access::check_book_access(
+        &state.db,
+        book_id,
+        &user_id,
+        crate::service::book_access::BookRole::Viewer,
+    )
+    .await?;
 
     let items = MonthItemEntity::find()
         .filter(MonthItemCol::BookId.eq(book_id))
@@ -631,7 +633,13 @@ pub async fn query_all(
     }
 
     // 【有意收紧】账簿归属校验：修复 Java `queryAllByBookId` 的 IDOR 越权读取（见 check_book_ownership）
-    let _ = check_book_ownership(&state.db, book_id, &user_id).await?;
+    let _ = crate::service::book_access::check_book_access(
+        &state.db,
+        book_id,
+        &user_id,
+        crate::service::book_access::BookRole::Viewer,
+    )
+    .await?;
 
     // 模板项仅用于排序，缺失时 sort_map 为空（排序兜底 i32::MAX），不抛异常
     let sort_map: HashMap<_, _> = TemplateItemEntity::find()
@@ -1119,6 +1127,11 @@ mod tests {
                 MR_ID TEXT PRIMARY KEY, MR_USER_ID TEXT, MR_BOOK_NAME TEXT,
                 MR_CREATE_BY TEXT, MR_CREATE_TIME TEXT DEFAULT CURRENT_TIMESTAMP,
                 MR_UPDATE_BY TEXT, MR_UPDATE_TIME TEXT, MR_IS_DELETED INTEGER DEFAULT 0
+            )",
+            "CREATE TABLE IF NOT EXISTS FIN_BOOK_MEMBER (
+                MR_ID TEXT PRIMARY KEY, MR_BOOK_ID TEXT, MR_USER_ID TEXT, MR_ROLE TEXT,
+                MR_STATUS TEXT, MR_INVITE_TOKEN TEXT, MR_INVITE_TIME TEXT, MR_JOIN_TIME TEXT,
+                MR_CREATE_TIME TEXT DEFAULT CURRENT_TIMESTAMP, MR_UPDATE_TIME TEXT
             )",
             "CREATE TABLE IF NOT EXISTS FIN_TEMPLATE_ITEM (
                 MR_ID TEXT PRIMARY KEY, MR_BOOK_ID TEXT, MR_ITEM_NAME TEXT, MR_ITEM_TYPE INTEGER,

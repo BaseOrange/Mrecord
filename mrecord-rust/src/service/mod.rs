@@ -13,6 +13,7 @@
 
 pub mod annual_report;
 pub mod backup;
+pub mod book_access;
 pub mod cancel_cleanup_task;
 pub mod email;
 pub mod export_task;

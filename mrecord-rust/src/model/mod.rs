@@ -1,3 +1,4 @@
+pub mod book_member;
 pub mod diagnostic;
 pub mod email;
 pub mod export_task;

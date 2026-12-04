@@ -277,10 +277,19 @@ pub struct FinBookResponse {
     pub book_name: String,
     pub create_time: String,
     pub update_time: Option<String>,
+    /// 当前用户对该账簿的角色（MR-06）：owner / editor / viewer。
+    pub role: String,
 }
 
 impl From<crate::entity::fin_book::Model> for FinBookResponse {
     fn from(m: crate::entity::fin_book::Model) -> Self {
+        Self::from_book_with_role(m, "owner")
+    }
+}
+
+impl FinBookResponse {
+    /// 按当前用户角色构造账簿响应；列表接口用它对共享账簿标注角色。
+    pub fn from_book_with_role(m: crate::entity::fin_book::Model, role: &str) -> Self {
         Self {
             id: m.id,
             book_name: m.book_name,
@@ -288,6 +297,7 @@ impl From<crate::entity::fin_book::Model> for FinBookResponse {
             update_time: m
                 .update_time
                 .map(|t| t.format("%Y-%m-%d %H:%M:%S").to_string()),
+            role: role.to_string(),
         }
     }
 }

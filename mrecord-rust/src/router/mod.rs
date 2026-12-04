@@ -73,6 +73,19 @@ pub fn build(state: AppState) -> Router {
         .route("/book/update", post(handler::fin_book::update))
         .route("/book/delete", post(handler::fin_book::delete))
         .route("/book/list", post(handler::fin_book::list))
+        .route("/book/member/list", post(handler::book_member::list))
+        .route("/book/member/invite", post(handler::book_member::invite))
+        .route(
+            "/book/member/updateRole",
+            post(handler::book_member::update_role),
+        )
+        .route("/book/member/remove", post(handler::book_member::remove))
+        .route("/book/member/leave", post(handler::book_member::leave))
+        .route(
+            "/book/member/inviteInfo",
+            post(handler::book_member::invite_info),
+        )
+        .route("/book/member/accept", post(handler::book_member::accept))
         .route(
             "/book/getMyDataStatistics",
             post(handler::fin_book::get_my_data_statistics),

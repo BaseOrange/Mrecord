@@ -263,15 +263,14 @@ async fn check_book_ownership(
     user_id: &str,
     book_id: &str,
 ) -> Result<(), AppError> {
-    let owned = BookEntity::find()
-        .filter(BookCol::Id.eq(book_id.to_string()))
-        .filter(BookCol::UserId.eq(user_id.to_string()))
-        .filter(BookCol::IsDeleted.eq(0))
-        .one(db)
-        .await?;
-    if owned.is_none() {
-        return Err(AppError::ResCode(ResCode::NoPermission));
-    }
+    // MR-06：导出属于编辑能力，editor 及以上可用，viewer 不可导出。
+    crate::service::book_access::check_book_access(
+        db,
+        book_id,
+        user_id,
+        crate::service::book_access::BookRole::Editor,
+    )
+    .await?;
     Ok(())
 }
 
@@ -283,12 +282,21 @@ async fn resolve_books(
     user_id: &str,
     book_id: Option<&str>,
 ) -> Result<Vec<BookModel>, AppError> {
-    let mut q = BookEntity::find()
-        .filter(BookCol::UserId.eq(user_id.to_string()))
-        .filter(BookCol::IsDeleted.eq(0));
+    let ids = crate::service::book_access::accessible_book_ids(db, user_id).await?;
     if let Some(book_id) = book_id.filter(|id| !id.trim().is_empty()) {
-        q = q.filter(BookCol::Id.eq(book_id.to_string()));
+        // 指定账簿必须是可编辑的共享/自有账簿。
+        check_book_ownership(db, user_id, book_id).await?;
+        let q = BookEntity::find()
+            .filter(BookCol::Id.eq(book_id.to_string()))
+            .filter(BookCol::IsDeleted.eq(0));
+        return Ok(q.order_by_asc(BookCol::CreateTime).all(db).await?);
     }
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let q = BookEntity::find()
+        .filter(BookCol::Id.is_in(ids))
+        .filter(BookCol::IsDeleted.eq(0));
     Ok(q.order_by_asc(BookCol::CreateTime).all(db).await?)
 }
 
@@ -787,6 +795,11 @@ mod tests {
                 MR_ID TEXT PRIMARY KEY, MR_USER_ID TEXT, MR_BOOK_NAME TEXT,
                 MR_CREATE_BY TEXT, MR_CREATE_TIME TEXT DEFAULT CURRENT_TIMESTAMP,
                 MR_UPDATE_BY TEXT, MR_UPDATE_TIME TEXT, MR_IS_DELETED INTEGER DEFAULT 0
+            )",
+            "CREATE TABLE IF NOT EXISTS FIN_BOOK_MEMBER (
+                MR_ID TEXT PRIMARY KEY, MR_BOOK_ID TEXT, MR_USER_ID TEXT, MR_ROLE TEXT,
+                MR_STATUS TEXT, MR_INVITE_TOKEN TEXT, MR_INVITE_TIME TEXT, MR_JOIN_TIME TEXT,
+                MR_CREATE_TIME TEXT DEFAULT CURRENT_TIMESTAMP, MR_UPDATE_TIME TEXT
             )",
             "CREATE TABLE IF NOT EXISTS FIN_TEMPLATE_ITEM (
                 MR_ID TEXT PRIMARY KEY, MR_BOOK_ID TEXT, MR_ITEM_NAME TEXT, MR_ITEM_TYPE INTEGER,

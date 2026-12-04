@@ -32,7 +32,7 @@ const fetchBooks = async () => {
   loadingBooks.value = true
   try {
     const res = await listBooks({ pageNum: 1, pageSize: 100 })
-    books.value = res.records || []
+    books.value = (res.records || []).filter((b) => b.role !== 'viewer')
     if (!bookId.value && books.value.length > 0) {
       bookId.value = books.value[0].id || ''
       await loadTemplateItems()

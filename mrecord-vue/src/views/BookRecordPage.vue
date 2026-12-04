@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Snackbar } from '@varlet/ui'
 import { getYearRecordList } from '@/api/modules/monthRecord'
 import type { FinMonthRecord } from '@/api/modules/monthRecord'
 import PageHeader from '@/components/PageHeader.vue'
@@ -14,6 +13,8 @@ const route = useRoute()
 const router = useRouter()
 const bookId = route.params.bookId as string
 const bookName = (route.query.name as string) || ''
+const role = (route.query.role as string) || 'owner'
+const canEdit = computed(() => role !== 'viewer')
 
 const loading = ref(false)
 const records = ref<FinMonthRecord[]>([])
@@ -71,7 +72,7 @@ const onMonthClick = (record: FinMonthRecord) => {
   router.push({
     name: 'Record',
     params: { bookId },
-    query: { name: bookName, year: record.year, month: record.month }
+    query: { name: bookName, role, year: record.year, month: record.month }
   })
 }
 </script>
@@ -80,6 +81,8 @@ const onMonthClick = (record: FinMonthRecord) => {
   <div class="book-record-page">
     <!-- 顶部导航 -->
     <PageHeader :title="bookName" show-back />
+
+    <div v-if="!canEdit" class="readonly-tip">只读成员 · 可查看记录，不能修改</div>
 
     <div class="page-body">
       <!-- 加载 / 空状态 -->
@@ -146,8 +149,8 @@ const onMonthClick = (record: FinMonthRecord) => {
       </div>
     </div>
 
-    <!-- 底部记账按钮 -->
-    <div class="bottom-action">
+    <!-- 底部记账按钮（只读成员不显示） -->
+    <div v-if="canEdit" class="bottom-action">
       <button class="record-btn" type="button" @click="startRecord">
         <AppIcon name="plus" :size="20" :stroke-width="2.4" />
         开始记账
@@ -162,6 +165,15 @@ const onMonthClick = (record: FinMonthRecord) => {
   background: var(--bg-canvas);
   display: flex;
   flex-direction: column;
+}
+
+.readonly-tip {
+  margin: var(--space-2) var(--page-padding) 0;
+  padding: 8px 12px;
+  border-radius: var(--radius-md);
+  background: var(--bg-surface-2);
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
 }
 
 /* 页面主体 */

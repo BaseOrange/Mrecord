@@ -18,6 +18,9 @@ use crate::{
     common::{page::PageResult, res_code::ResCode, result::ApiResponse, user_context::AuthUser},
     entity::{
         fin_book::{self, ActiveModel as BookActive, Column as BookCol, Entity as BookEntity},
+        fin_book_member::{
+            ActiveModel as MemberActive, Column as MemberCol, Entity as MemberEntity,
+        },
         fin_month_item_record::{Column as MonthItemCol, Entity as MonthItemEntity},
         fin_month_record::{Column as MonthRecordCol, Entity as MonthRecordEntity},
         fin_template_item::{Column as TemplateItemCol, Entity as TemplateItemEntity},
@@ -39,6 +42,9 @@ use crate::{
             FinBookRecordResponse, FinBookResponse, MonthRecordResponse, QueryFinBookDto,
         },
         id_dto::IdDto,
+    },
+    service::book_access::{
+        BookRole, ROLE_OWNER, ROLE_VIEWER, STATUS_ACTIVE, accessible_book_ids, check_book_access,
     },
 };
 
@@ -69,21 +75,20 @@ async fn check_book_ownership<C>(
     db: &C,
     book_id: &str,
     user_id: &str,
+    required: BookRole,
 ) -> Result<fin_book::Model, AppError>
 where
     C: ConnectionTrait,
 {
-    let book = BookEntity::find_by_id(book_id.to_string())
-        .filter(BookCol::IsDeleted.eq(0))
-        .one(db)
-        .await?
-        .ok_or(AppError::ResCode(ResCode::FinBookNotFound))?;
-
-    if book.user_id != user_id {
-        return Err(no_permission("无该账簿权限，相关操作已记录"));
+    // MR-06：按角色校验。改名/删除要求 owner，统计读取要求 viewer 及以上。
+    // 非成员统一返回 NO_PERMISSION（11004），与本模块历史行为/Java 对齐。
+    match check_book_access(db, book_id, user_id, required).await {
+        Ok((book, _)) => Ok(book),
+        Err(AppError::ResCode(ResCode::FinBookNotFound)) => {
+            Err(no_permission("无该账簿权限，相关操作已记录"))
+        }
+        Err(e) => Err(e),
     }
-
-    Ok(book)
 }
 
 /// 创建账簿：`POST /book/create`。
@@ -98,15 +103,34 @@ pub async fn create(
         return Err(param_err("账簿名称不能为空"));
     }
 
+    let now = Utc::now().naive_utc();
+    let txn = state.db.begin().await?;
     let active = BookActive {
         id: Set(Uuid::new_v4().simple().to_string()),
         user_id: Set(user_id.clone()),
         book_name: Set(params.book_name),
-        create_by: Set(Some(user_id)),
-        create_time: Set(Utc::now().naive_utc()),
+        create_by: Set(Some(user_id.clone())),
+        create_time: Set(now),
         ..Default::default()
     };
-    let book = active.insert(&state.db).await?;
+    let book = active.insert(&txn).await?;
+
+    // MR-06：成员表是权限的事实来源，创建账簿时写入 owner 行。
+    MemberActive {
+        id: Set(Uuid::new_v4().simple().to_string()),
+        book_id: Set(book.id.clone()),
+        user_id: Set(user_id),
+        role: Set(ROLE_OWNER.to_string()),
+        status: Set(STATUS_ACTIVE.to_string()),
+        invite_token: Set(None),
+        invite_time: Set(None),
+        join_time: Set(Some(now)),
+        create_time: Set(now),
+        update_time: Set(None),
+    }
+    .insert(&txn)
+    .await?;
+    txn.commit().await?;
 
     Ok(Json(ApiResponse::success(book.into())))
 }
@@ -128,7 +152,7 @@ pub async fn update(
         return Err(param_err("账簿名称不能为空"));
     }
 
-    let book = check_book_ownership(&state.db, book_id, &user_id).await?;
+    let book = check_book_ownership(&state.db, book_id, &user_id, BookRole::Owner).await?;
     let mut active: BookActive = book.into();
     active.book_name = Set(params.book_name);
     active.update_by = Set(Some(user_id));
@@ -316,6 +340,12 @@ where
         .exec(db)
         .await?;
 
+    // MR-06：账簿删除后成员关系不再有任何意义，直接清理（避免僵尸共享）。
+    MemberEntity::delete_many()
+        .filter(MemberCol::BookId.eq(book.id.clone()))
+        .exec(db)
+        .await?;
+
     Ok(())
 }
 
@@ -356,7 +386,7 @@ pub async fn delete(
     }
 
     let txn = state.db.begin().await?;
-    let book = check_book_ownership(&txn, book_id, &user_id).await?;
+    let book = check_book_ownership(&txn, book_id, &user_id, BookRole::Owner).await?;
     purge_book(&txn, &book).await?;
     txn.commit().await?;
 
@@ -372,25 +402,60 @@ pub async fn list(
     State(state): State<AppState>,
     Json(params): Json<QueryFinBookDto>,
 ) -> Result<Json<ApiResponse<PageResult<FinBookResponse>>>, AppError> {
+    // MR-06：账簿列表 = 自己拥有的 + 已加入共享的。
+    let ids = accessible_book_ids(&state.db, &user_id).await?;
+    let page_num = params.page.page_num.max(1) as u64;
+    let page_size = params.page.page_size.max(1) as u64;
+    if ids.is_empty() {
+        return Ok(Json(ApiResponse::success(PageResult::new(
+            Vec::new(),
+            0,
+            page_num,
+            page_size,
+        ))));
+    }
+
     let mut q = BookEntity::find()
-        .filter(BookCol::UserId.eq(user_id))
+        .filter(BookCol::Id.is_in(ids.clone()))
         .filter(BookCol::IsDeleted.eq(0));
     if let Some(name) = params.name.filter(|s| !s.trim().is_empty()) {
         q = q.filter(BookCol::BookName.contains(&name));
     }
     let q = q.order_by_desc(BookCol::CreateTime);
 
-    let page_num = params.page.page_num.max(1) as u64;
-    let page_size = params.page.page_size.max(1) as u64;
     let paginator = q.paginate(&state.db, page_size);
     let total = paginator.num_items().await?;
     let records = paginator.fetch_page(page_num - 1).await?;
-    let result = PageResult::new(
-        records.into_iter().map(FinBookResponse::from).collect(),
-        total,
-        page_num,
-        page_size,
-    );
+
+    // 共享账簿的角色：owner 由 UUID 判断，其余取成员表（active 已在 ID 集合中过滤）。
+    let record_ids: Vec<String> = records.iter().map(|b| b.id.clone()).collect();
+    let member_rows = MemberEntity::find()
+        .filter(MemberCol::BookId.is_in(record_ids))
+        .filter(MemberCol::UserId.eq(user_id.clone()))
+        .filter(MemberCol::Status.eq(STATUS_ACTIVE))
+        .all(&state.db)
+        .await?;
+    let role_map: HashMap<String, String> = member_rows
+        .into_iter()
+        .map(|m| (m.book_id, m.role))
+        .collect();
+
+    let items = records
+        .into_iter()
+        .map(|book| {
+            let role = if book.user_id == user_id {
+                ROLE_OWNER
+            } else {
+                role_map
+                    .get(&book.id)
+                    .map(String::as_str)
+                    .unwrap_or(ROLE_VIEWER)
+            };
+            FinBookResponse::from_book_with_role(book, role)
+        })
+        .collect();
+
+    let result = PageResult::new(items, total, page_num, page_size);
 
     Ok(Json(ApiResponse::success(result)))
 }
@@ -403,27 +468,27 @@ pub async fn get_my_data_statistics(
     AuthUser(user_id): AuthUser,
     State(state): State<AppState>,
 ) -> Result<Json<ApiResponse<DataStatisticsResponse<FinBookRecordResponse>>>, AppError> {
-    let books = BookEntity::find()
-        .filter(BookCol::UserId.eq(user_id.clone()))
-        .filter(BookCol::IsDeleted.eq(0))
-        .all(&state.db)
-        .await?;
-
-    if books.is_empty() {
+    // MR-06：首页统计覆盖共享账簿；月度记录按 book_id 取（记录人可能是 editor）。
+    let ids = accessible_book_ids(&state.db, &user_id).await?;
+    if ids.is_empty() {
         return Ok(Json(ApiResponse::success(DataStatisticsResponse {
             start_year_month: String::new(),
             end_year_month: String::new(),
             record_list: Vec::new(),
         })));
     }
+    let books = BookEntity::find()
+        .filter(BookCol::Id.is_in(ids.clone()))
+        .filter(BookCol::IsDeleted.eq(0))
+        .all(&state.db)
+        .await?;
 
     let book_map: HashMap<String, String> = books
         .into_iter()
         .map(|book| (book.id, book.book_name))
         .collect();
     let records = MonthRecordEntity::find()
-        .filter(MonthRecordCol::UserId.eq(user_id))
-        .filter(MonthRecordCol::BookId.is_in(book_map.keys().cloned()))
+        .filter(MonthRecordCol::BookId.is_in(ids))
         .filter(MonthRecordCol::IsDeleted.eq(0))
         .order_by_desc(MonthRecordCol::Year)
         .order_by_desc(MonthRecordCol::Month)
@@ -472,7 +537,7 @@ pub async fn get_book_detailed_statistics(
     if book_id.is_empty() {
         return Err(param_err("账簿ID不能为空"));
     }
-    check_book_ownership(&state.db, book_id, &user_id).await?;
+    check_book_ownership(&state.db, book_id, &user_id, BookRole::Viewer).await?;
 
     let today = Utc::now().date_naive();
     let start = today.checked_sub_months(Months::new(12)).unwrap_or(today);
@@ -575,6 +640,11 @@ mod tests {
                 MR_ID TEXT PRIMARY KEY, MR_USER_ID TEXT, MR_BOOK_NAME TEXT,
                 MR_CREATE_BY TEXT, MR_CREATE_TIME TEXT DEFAULT CURRENT_TIMESTAMP,
                 MR_UPDATE_BY TEXT, MR_UPDATE_TIME TEXT, MR_IS_DELETED INTEGER DEFAULT 0
+            )",
+            "CREATE TABLE IF NOT EXISTS FIN_BOOK_MEMBER (
+                MR_ID TEXT PRIMARY KEY, MR_BOOK_ID TEXT, MR_USER_ID TEXT, MR_ROLE TEXT,
+                MR_STATUS TEXT, MR_INVITE_TOKEN TEXT, MR_INVITE_TIME TEXT, MR_JOIN_TIME TEXT,
+                MR_CREATE_TIME TEXT DEFAULT CURRENT_TIMESTAMP, MR_UPDATE_TIME TEXT
             )",
             "CREATE TABLE IF NOT EXISTS FIN_TEMPLATE_ITEM (
                 MR_ID TEXT PRIMARY KEY, MR_BOOK_ID TEXT, MR_ITEM_NAME TEXT, MR_ITEM_TYPE INTEGER,

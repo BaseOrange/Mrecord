@@ -28,6 +28,7 @@ use crate::{
     model::finance::{
         AnnualBookSummary, AnnualMonthHighlight, AnnualMonthPoint, AnnualNote, AnnualReportResponse,
     },
+    service::book_access::accessible_book_ids,
 };
 
 /// 年度报告聚合服务。
@@ -43,12 +44,17 @@ impl AnnualReportService {
         user_id: &str,
         requested_year: Option<i32>,
     ) -> Result<AnnualReportResponse, AppError> {
-        // 在册账簿：只用于账簿数量、名称映射与明细条数统计。
-        let books = BookEntity::find()
-            .filter(BookCol::UserId.eq(user_id))
-            .filter(BookCol::IsDeleted.eq(0))
-            .all(db)
-            .await?;
+        // 在册账簿（自有 + 共享，MR-06）：用于账簿数量、名称映射与明细条数统计。
+        let accessible_ids = accessible_book_ids(db, user_id).await?;
+        let books = if accessible_ids.is_empty() {
+            Vec::new()
+        } else {
+            BookEntity::find()
+                .filter(BookCol::Id.is_in(accessible_ids.clone()))
+                .filter(BookCol::IsDeleted.eq(0))
+                .all(db)
+                .await?
+        };
         let book_count = books.len();
         let book_names: HashMap<String, String> = books
             .iter()
@@ -57,14 +63,19 @@ impl AnnualReportService {
         let book_ids: Vec<String> = books.iter().map(|book| book.id.clone()).collect();
 
         // 一次取全量月度汇总，既用于可用年份，也避免按年份多次查库。
-        let records = MonthRecordEntity::find()
-            .filter(MonthRecordCol::UserId.eq(user_id))
-            .filter(MonthRecordCol::IsDeleted.eq(0))
-            .order_by_asc(MonthRecordCol::Year)
-            .order_by_asc(MonthRecordCol::Month)
-            .order_by_asc(MonthRecordCol::UpdateTime)
-            .all(db)
-            .await?;
+        // MR-06：按 book_id 取（记录人可能是共享账簿的 editor）。
+        let records = if book_ids.is_empty() {
+            Vec::new()
+        } else {
+            MonthRecordEntity::find()
+                .filter(MonthRecordCol::BookId.is_in(book_ids.clone()))
+                .filter(MonthRecordCol::IsDeleted.eq(0))
+                .order_by_asc(MonthRecordCol::Year)
+                .order_by_asc(MonthRecordCol::Month)
+                .order_by_asc(MonthRecordCol::UpdateTime)
+                .all(db)
+                .await?
+        };
 
         let available_years: Vec<i32> = records
             .iter()
@@ -320,6 +331,11 @@ mod tests {
                 MR_ID TEXT PRIMARY KEY, MR_USER_ID TEXT, MR_BOOK_NAME TEXT,
                 MR_CREATE_BY TEXT, MR_CREATE_TIME TEXT DEFAULT CURRENT_TIMESTAMP,
                 MR_UPDATE_BY TEXT, MR_UPDATE_TIME TEXT, MR_IS_DELETED INTEGER DEFAULT 0
+            )",
+            "CREATE TABLE IF NOT EXISTS FIN_BOOK_MEMBER (
+                MR_ID TEXT PRIMARY KEY, MR_BOOK_ID TEXT, MR_USER_ID TEXT, MR_ROLE TEXT,
+                MR_STATUS TEXT, MR_INVITE_TOKEN TEXT, MR_INVITE_TIME TEXT, MR_JOIN_TIME TEXT,
+                MR_CREATE_TIME TEXT DEFAULT CURRENT_TIMESTAMP, MR_UPDATE_TIME TEXT
             )",
             "CREATE TABLE IF NOT EXISTS FIN_MONTH_RECORD (
                 MR_ID TEXT PRIMARY KEY, MR_USER_ID TEXT, MR_BOOK_ID TEXT,

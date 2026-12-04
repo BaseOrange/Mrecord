@@ -74,19 +74,17 @@ where
 /// 后者甚至用内部 `selectByFinBookId`（不带 userId 过滤）读取源账簿模板——
 /// 任意登录用户可读取他人模板并写入任意账簿（IDOR 读写）。Rust 要求操作涉及的
 /// 账簿必须属于当前登录用户，否则返回 `FinBookNotFound`。
-async fn check_book_ownership<C>(db: &C, book_id: &str, user_id: &str) -> Result<(), AppError>
+async fn check_book_ownership<C>(
+    db: &C,
+    book_id: &str,
+    user_id: &str,
+    required: crate::service::book_access::BookRole,
+) -> Result<(), AppError>
 where
     C: ConnectionTrait,
 {
-    let exists = BookEntity::find_by_id(book_id.to_string())
-        .filter(BookCol::UserId.eq(user_id))
-        .filter(BookCol::IsDeleted.eq(0))
-        .one(db)
-        .await?
-        .is_some();
-    if !exists {
-        return Err(AppError::ResCode(ResCode::FinBookNotFound));
-    }
+    // MR-06：模板项读取要求 viewer，创建/修改/删除/复制要求 editor。
+    crate::service::book_access::check_book_access(db, book_id, user_id, required).await?;
     Ok(())
 }
 
@@ -139,7 +137,13 @@ pub async fn create(
     }
 
     // 校验账簿权限（仅归属，不要求已有模板项——否则新账簿无法创建首个模板项）
-    check_book_ownership(&state.db, book_id, &user_id).await?;
+    check_book_ownership(
+        &state.db,
+        book_id,
+        &user_id,
+        crate::service::book_access::BookRole::Editor,
+    )
+    .await?;
 
     // 模板项列表为空（含字段缺失）→ FinItemTempNotExist，对齐 Java
     let item_list = require_template_item_list(params.item_list)?;
@@ -209,7 +213,13 @@ pub async fn update(
 
     let txn = state.db.begin().await?;
     // 校验账簿权限（仅归属；已有模板项可为空——允许给无模板账簿新增首项）
-    check_book_ownership(&txn, book_id, &user_id).await?;
+    check_book_ownership(
+        &txn,
+        book_id,
+        &user_id,
+        crate::service::book_access::BookRole::Editor,
+    )
+    .await?;
     let existing_items = get_active_template_items(&txn, book_id).await?;
     let existing_map: std::collections::HashMap<_, _> = existing_items
         .into_iter()
@@ -302,8 +312,20 @@ pub async fn copy(
     }
 
     // 校验源/目标账簿均属于当前登录用户（Java 无此校验 → IDOR）
-    check_book_ownership(&state.db, old_book_id, &user_id).await?;
-    check_book_ownership(&state.db, new_book_id, &user_id).await?;
+    check_book_ownership(
+        &state.db,
+        old_book_id,
+        &user_id,
+        crate::service::book_access::BookRole::Editor,
+    )
+    .await?;
+    check_book_ownership(
+        &state.db,
+        new_book_id,
+        &user_id,
+        crate::service::book_access::BookRole::Owner,
+    )
+    .await?;
 
     let source_items = get_active_template_items(&state.db, old_book_id).await?;
     if source_items.is_empty() {
@@ -354,7 +376,13 @@ pub async fn archive(
     }
 
     let txn = state.db.begin().await?;
-    check_book_ownership(&txn, book_id, &user_id).await?;
+    check_book_ownership(
+        &txn,
+        book_id,
+        &user_id,
+        crate::service::book_access::BookRole::Editor,
+    )
+    .await?;
 
     let existing = TemplateItemEntity::find_by_id(template_item_id.to_string())
         .filter(TemplateItemCol::BookId.eq(book_id))
@@ -400,7 +428,13 @@ pub async fn delete(
 
     let txn = state.db.begin().await?;
     // 校验账簿归属（Java 无此校验 → IDOR）
-    check_book_ownership(&txn, book_id, &user_id).await?;
+    check_book_ownership(
+        &txn,
+        book_id,
+        &user_id,
+        crate::service::book_access::BookRole::Editor,
+    )
+    .await?;
 
     // 模板项必须存在、属于该账簿且未删除
     let existing = TemplateItemEntity::find_by_id(template_item_id.to_string())
@@ -575,6 +609,11 @@ mod tests {
                 MR_ID TEXT PRIMARY KEY, MR_USER_ID TEXT, MR_BOOK_NAME TEXT,
                 MR_CREATE_BY TEXT, MR_CREATE_TIME TEXT DEFAULT CURRENT_TIMESTAMP,
                 MR_UPDATE_BY TEXT, MR_UPDATE_TIME TEXT, MR_IS_DELETED INTEGER DEFAULT 0
+            )",
+            "CREATE TABLE IF NOT EXISTS FIN_BOOK_MEMBER (
+                MR_ID TEXT PRIMARY KEY, MR_BOOK_ID TEXT, MR_USER_ID TEXT, MR_ROLE TEXT,
+                MR_STATUS TEXT, MR_INVITE_TOKEN TEXT, MR_INVITE_TIME TEXT, MR_JOIN_TIME TEXT,
+                MR_CREATE_TIME TEXT DEFAULT CURRENT_TIMESTAMP, MR_UPDATE_TIME TEXT
             )",
             "CREATE TABLE IF NOT EXISTS FIN_TEMPLATE_ITEM (
                 MR_ID TEXT PRIMARY KEY, MR_BOOK_ID TEXT, MR_ITEM_NAME TEXT, MR_ITEM_TYPE INTEGER,

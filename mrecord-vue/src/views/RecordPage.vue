@@ -22,6 +22,8 @@ const route = useRoute()
 
 const bookId = route.params.bookId as string
 const bookName = (route.query.name as string) || ''
+const role = (route.query.role as string) || 'owner'
+const canEdit = computed(() => role !== 'viewer')
 const initYear = route.query.year ? Number(route.query.year) : new Date().getFullYear()
 const initMonth = route.query.month ? Number(route.query.month) : new Date().getMonth() + 1
 
@@ -633,8 +635,8 @@ const cancelAmountAnomalies = () => {
       </template>
     </div>
 
-    <!-- 底部保存按钮 -->
-    <div v-if="templateItems.length > 0" class="bottom-action">
+    <!-- 底部保存按钮（只读成员不显示） -->
+    <div v-if="canEdit && templateItems.length > 0" class="bottom-action">
       <button class="save-btn" :disabled="saving" @click="handleSave">
         {{ saving ? '保存中...' : '保存' }}
       </button>

@@ -33,6 +33,15 @@ pub struct MailParams {
     pub activate_url: String,
     /// 导出文件名 → 模板 `${MR-FileName}`
     pub file_name: String,
+    // ==================== 账簿邀请邮件专用（MR-06）====================
+    /// 被共享的账簿名称 → 模板 `${MR-BookName}`
+    pub book_name: String,
+    /// 邀请人昵称 → 模板 `${MR-InviterName}`
+    pub inviter_name: String,
+    /// 邀请角色（editor / viewer）→ 模板 `${MR-Role}`
+    pub invite_role: String,
+    /// 邀请令牌 → 模板 `${MR-InviteToken}`
+    pub invite_token: String,
     // ==================== 年度总结邮件专用（对应 Java `MailParamsBO` 同名字段）====================
     /// 总结年份（上一年，如 "2025"）→ 模板 `${MR-SummaryYear}`
     pub summary_year: String,
@@ -90,6 +99,19 @@ impl MailParams {
         m.insert("MR-Repassword".to_string(), self.repassword.clone());
         m.insert("MR-ActivateUrl".to_string(), self.activate_url.clone());
         m.insert("MR-FileName".to_string(), self.file_name.clone());
+        // 账簿邀请占位符
+        m.insert("MR-BookName".to_string(), self.book_name.clone());
+        m.insert("MR-InviterName".to_string(), self.inviter_name.clone());
+        m.insert("MR-Role".to_string(), self.invite_role.clone());
+        m.insert(
+            "MR-InviteRoleText".to_string(),
+            match self.invite_role.as_str() {
+                "editor" => "可编辑",
+                _ => "只读",
+            }
+            .to_string(),
+        );
+        m.insert("MR-InviteToken".to_string(), self.invite_token.clone());
         m.insert("MR-RegisterDate".to_string(), self.register_date.clone());
         // 年度总结占位符
         m.insert("MR-SummaryYear".to_string(), self.summary_year.clone());

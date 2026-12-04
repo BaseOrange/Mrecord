@@ -9,6 +9,8 @@ export interface BookInfo extends BaseEntity {
     userId?: string
     /** 账簿名称 */
     bookName?: string
+    /** 当前用户对该账簿的角色（MR-06）：owner / editor / viewer */
+    role?: 'owner' | 'editor' | 'viewer'
 }
 
 /** 账簿统计数据（含审计字段） */
