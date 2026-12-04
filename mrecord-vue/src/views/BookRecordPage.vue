@@ -8,13 +8,17 @@ import MoneyText from '@/components/MoneyText.vue'
 import ChangeText from '@/components/ChangeText.vue'
 import StateView from '@/components/StateView.vue'
 import AppIcon from '@/components/AppIcon.vue'
+import { useBookRole } from '@/composables/useBookRole'
 
 const route = useRoute()
 const router = useRouter()
 const bookId = route.params.bookId as string
 const bookName = (route.query.name as string) || ''
-const role = (route.query.role as string) || 'owner'
-const canEdit = computed(() => role !== 'viewer')
+const { role, loadRole } = useBookRole(bookId)
+const canEdit = computed(() => role.value !== 'viewer')
+const emptySub = computed(() =>
+  canEdit.value ? '点击下方按钮开始记账' : '可查看账簿的月度记录'
+)
 
 const loading = ref(false)
 const records = ref<FinMonthRecord[]>([])
@@ -39,6 +43,7 @@ const fetchRecords = async () => {
 
 onMounted(() => {
   fetchRecords()
+  loadRole()
 })
 
 // 按年度分组，倒序
@@ -72,7 +77,7 @@ const onMonthClick = (record: FinMonthRecord) => {
   router.push({
     name: 'Record',
     params: { bookId },
-    query: { name: bookName, role, year: record.year, month: record.month }
+    query: { name: bookName, year: record.year, month: record.month }
   })
 }
 </script>
@@ -90,7 +95,7 @@ const onMonthClick = (record: FinMonthRecord) => {
         v-if="viewState !== 'idle'"
         :state="viewState"
         empty-text="还没有记录"
-        empty-sub="点击下方按钮开始记账"
+        :empty-sub="emptySub"
         empty-icon="notebook-text"
       />
 

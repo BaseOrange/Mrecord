@@ -17,13 +17,14 @@ import AppIcon from '@/components/AppIcon.vue'
 // 图标雪碧图以模块方式引入，Vite 会自动拼上 BASE_URL 并加内容哈希，
 // 保证飞牛网关模式（--base=/app/mrecord-fnos/）下路径正确（D2）
 import iconsUrl from '@/../public/icons.svg'
+import { useBookRole } from '@/composables/useBookRole'
 
 const route = useRoute()
 
 const bookId = route.params.bookId as string
 const bookName = (route.query.name as string) || ''
-const role = (route.query.role as string) || 'owner'
-const canEdit = computed(() => role !== 'viewer')
+const { role, loadRole } = useBookRole(bookId)
+const canEdit = computed(() => role.value !== 'viewer')
 const initYear = route.query.year ? Number(route.query.year) : new Date().getFullYear()
 const initMonth = route.query.month ? Number(route.query.month) : new Date().getMonth() + 1
 
@@ -265,6 +266,7 @@ const clearCarriedOver = () => {
 
 onMounted(() => {
   fetchData()
+  loadRole()
 })
 
 // 选择器内的草稿：确定时才写入 currentYear/currentMonth，
@@ -479,7 +481,7 @@ const cancelAmountAnomalies = () => {
         v-if="loading || templateItems.length === 0"
         :state="loading ? 'loading' : 'empty'"
         empty-text="还没有记账项"
-        empty-sub="请先编辑账目模板"
+        :empty-sub="canEdit ? '请先编辑账目模板' : '该账簿还没有账目模板'"
         empty-icon="notebook-text"
       />
 

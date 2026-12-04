@@ -194,7 +194,7 @@ const onBookClick = (book: BookInfo) => {
   router.push({
     name: 'BookRecord',
     params: { bookId: book.id },
-    query: { name: book.bookName, role: book.role || 'owner' }
+    query: { name: book.bookName }
   })
 }
 

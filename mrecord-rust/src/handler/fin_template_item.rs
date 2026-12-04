@@ -14,7 +14,6 @@ use crate::{
     AppState,
     common::{res_code::ResCode, result::ApiResponse, user_context::AuthUser},
     entity::{
-        fin_book::{Column as BookCol, Entity as BookEntity},
         fin_month_item_record::{Column as MonthItemCol, Entity as MonthItemEntity},
         fin_template_item::{
             self, ActiveModel as TemplateItemActive, Column as TemplateItemCol,
@@ -47,14 +46,14 @@ async fn check_book_and_get_template_items<C>(
 where
     C: ConnectionTrait,
 {
-    // 通过 JOIN 查询校验所有权并获取模板项
-    // 对应 SQL: SELECT fti.* FROM FIN_BOOK fb INNER JOIN FIN_TEMPLATE_ITEM fti ...
-    let _book = BookEntity::find_by_id(book_id.to_string())
-        .filter(BookCol::UserId.eq(user_id))
-        .filter(BookCol::IsDeleted.eq(0))
-        .one(db)
-        .await?
-        .ok_or(AppError::ResCode(ResCode::FinBookNotFound))?;
+    // MR-06：共享成员（含 viewer）也能读取模板项，权限统一走 book_access。
+    crate::service::book_access::check_book_access(
+        db,
+        book_id,
+        user_id,
+        crate::service::book_access::BookRole::Viewer,
+    )
+    .await?;
 
     // 如果账簿存在，查询模板项
     let items = TemplateItemEntity::find()
@@ -685,6 +684,39 @@ mod tests {
 
         assert_eq!(res.0.data.unwrap().len(), 2);
         assert_eq!(count_active_templates(&db, "bk1").await, 2);
+    }
+
+    /// MR-06：被共享的只读成员也能读取账簿的模板项（此前仍按 owner 过滤 → 14101）。
+    #[tokio::test]
+    async fn list_allows_viewer_member_to_read_templates() {
+        let db = setup_db().await;
+        insert_book(&db, "bk1", "owner").await;
+        db.execute_unprepared(
+            "INSERT INTO FIN_BOOK_MEMBER (MR_ID, MR_BOOK_ID, MR_USER_ID, MR_ROLE, MR_STATUS)
+             VALUES ('m1', 'bk1', 'viewer1', 'viewer', 'active')",
+        )
+        .await
+        .expect("插入成员失败");
+        db.execute_unprepared(
+            "INSERT INTO FIN_TEMPLATE_ITEM (MR_ID, MR_BOOK_ID, MR_ITEM_NAME, MR_ITEM_TYPE, MR_ICON, MR_SORT)
+             VALUES ('t1', 'bk1', '现金', 1, '', '0')",
+        )
+        .await
+        .expect("插入模板项失败");
+
+        let res = list(
+            AuthUser("viewer1".into()),
+            State(test_state(db)),
+            Json(FinTempItemDto {
+                book_id: "bk1".to_string(),
+                old_book_id: None,
+                item_list: None,
+            }),
+        )
+        .await
+        .expect("只读成员应能读取模板项");
+
+        assert_eq!(res.0.data.unwrap().len(), 1);
     }
 
     /// 【有意收紧】无归属的用户不能给他人的账簿创建模板项（Java 无此校验 → IDOR 写入）。
