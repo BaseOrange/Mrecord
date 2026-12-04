@@ -35,8 +35,8 @@ use crate::{
     error::AppError,
     model::{
         finance::{
-            CreateUpdateBookDto, DataStatisticsResponse, FinBookRecordResponse, FinBookResponse,
-            MonthRecordResponse, QueryFinBookDto,
+            AnnualReportDto, AnnualReportResponse, CreateUpdateBookDto, DataStatisticsResponse,
+            FinBookRecordResponse, FinBookResponse, MonthRecordResponse, QueryFinBookDto,
         },
         id_dto::IdDto,
     },
@@ -512,6 +512,30 @@ pub async fn get_book_detailed_statistics(
     })))
 }
 
+/// 用户维度年度报告（MR-09，Rust 线新增，无 Java 对应）。
+///
+/// 对应 Java: 无（Java 已冻结，MR-09 仅在 Rust 线实现）。
+///
+/// 返回全用户跨账簿的年度汇总、备注、账簿拆分与同比数据；`year` 缺省时取用户最近
+/// 一个有记录的年份。报告只读，不产生任何写入。
+pub async fn get_annual_report(
+    AuthUser(user_id): AuthUser,
+    State(state): State<AppState>,
+    Json(params): Json<AnnualReportDto>,
+) -> Result<Json<ApiResponse<AnnualReportResponse>>, AppError> {
+    if let Some(year) = params.year
+        && !(2000..=2100).contains(&year)
+    {
+        return Err(param_err("年份不合法"));
+    }
+
+    let report =
+        crate::service::annual_report::AnnualReportService::build(&state.db, &user_id, params.year)
+            .await?;
+
+    Ok(Json(ApiResponse::success(report)))
+}
+
 #[cfg(test)]
 mod tests {
 
@@ -803,6 +827,37 @@ mod tests {
         ];
         want.sort();
         assert_eq!(got, want, "详细统计应只返回近 12 个月内的汇总");
+    }
+
+    /// 年度报告：年份越界返回参数错误；缺省年份取用户最近一个有数据的年份。
+    #[tokio::test]
+    async fn annual_report_validates_year_and_defaults_to_latest() {
+        let db = setup_db().await;
+        insert_bare_book(&db, "bk1", "u1").await;
+        insert_month_summary(&db, "m1", "bk1", 2025, 1).await;
+
+        let err = get_annual_report(
+            AuthUser("u1".to_string()),
+            State(test_state(db.clone())),
+            Json(AnnualReportDto { year: Some(1999) }),
+        )
+        .await
+        .expect_err("年份越界应被拒绝");
+        match err {
+            AppError::Business { code, .. } => assert_eq!(code, "10001"),
+            other => panic!("期望参数错误，实际得到 {other:?}"),
+        }
+
+        let Json(resp) = get_annual_report(
+            AuthUser("u1".to_string()),
+            State(test_state(db)),
+            Json(AnnualReportDto { year: None }),
+        )
+        .await
+        .expect("查询失败");
+        let report = resp.data.expect("应返回数据");
+        assert_eq!(report.year, 2025);
+        assert_eq!(report.available_years, vec![2025]);
     }
 
     /// 非账簿归属用户查询详细统计 → 无权限（对齐 Java `checkUpdateMyFinBook` 抛 NO_PERMISSION）。

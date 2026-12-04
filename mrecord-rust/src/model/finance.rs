@@ -19,6 +19,7 @@ use serde::{Deserialize, Serialize};
 use super::page_info::PageInfo;
 use crate::common::money::{
     deserialize_optional_decimal_from_number_or_string, serialize_decimal_as_number,
+    serialize_optional_decimal_as_number,
 };
 
 // ==================== 请求 DTO ====================
@@ -474,4 +475,127 @@ where
     pub end_year_month: String,
     /// 各账户最新月份统计数据
     pub record_list: Vec<T>,
+}
+
+// ==================== 年度报告 ====================
+
+/// 年度报告查询请求。
+///
+/// 对应 Java: 无（MR-09 新增，Java 已冻结，仅 Rust 实现）。
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AnnualReportDto {
+    /// 年份；缺省时取用户最近一个有数据的年份
+    pub year: Option<i32>,
+}
+
+/// 年度报告中的单月跨账簿汇总点。
+#[derive(Serialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct AnnualMonthPoint {
+    pub month: i32,
+    #[serde(serialize_with = "serialize_decimal_as_number")]
+    pub total_asset: Decimal,
+    #[serde(serialize_with = "serialize_decimal_as_number")]
+    pub total_liability: Decimal,
+    #[serde(serialize_with = "serialize_decimal_as_number")]
+    pub net_asset: Decimal,
+}
+
+/// 最佳 / 最差月份高亮（按相邻两个有记录月份的净资产变化额比较）。
+#[derive(Serialize, Debug, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct AnnualMonthHighlight {
+    /// 变化发生的月份（后一个月）
+    pub month: i32,
+    /// 相对上一个有记录月份的净资产变化金额
+    #[serde(serialize_with = "serialize_decimal_as_number")]
+    pub net_asset_change: Decimal,
+    /// 变化率；上一个有记录月份净资产为 0 时为 null
+    #[serde(serialize_with = "serialize_optional_decimal_as_number")]
+    pub change_rate: Option<Decimal>,
+}
+
+/// 年度备注（按账簿汇总）。
+#[derive(Serialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct AnnualNote {
+    pub month: i32,
+    pub book_id: String,
+    pub book_name: String,
+    pub note: String,
+}
+
+/// 单个账簿在报告年份内的摘要（仅统计该账簿在当年有月度汇总记录的月份）。
+#[derive(Serialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct AnnualBookSummary {
+    pub book_id: String,
+    pub book_name: String,
+    /// 该账簿在当年有记录的月份数
+    pub recorded_months: usize,
+    /// 该账簿当年首个有记录月份的净资产
+    #[serde(serialize_with = "serialize_decimal_as_number")]
+    pub net_asset_start: Decimal,
+    /// 该账簿当年最后一个有记录月份的净资产
+    #[serde(serialize_with = "serialize_decimal_as_number")]
+    pub net_asset_end: Decimal,
+    #[serde(serialize_with = "serialize_decimal_as_number")]
+    pub total_asset_end: Decimal,
+    #[serde(serialize_with = "serialize_decimal_as_number")]
+    pub total_liability_end: Decimal,
+}
+
+/// 年度报告响应（全用户跨账簿汇总）。
+#[derive(Serialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct AnnualReportResponse {
+    /// 报告年份
+    pub year: i32,
+    /// 该用户有月度汇总记录的全部年份（降序）
+    pub available_years: Vec<i32>,
+    /// 在册账簿数量
+    pub book_count: usize,
+    /// 报告年份的月度明细记录条数
+    pub item_count: u64,
+    /// 有月度汇总记录的月份数（跨账簿按月去重）
+    pub recorded_months: usize,
+    /// 首个有记录月份（1-12）
+    pub start_month: Option<i32>,
+    /// 最后一个有记录的月份（1-12）
+    pub end_month: Option<i32>,
+    /// 年初（首个有记录月份）净资产合计
+    #[serde(serialize_with = "serialize_decimal_as_number")]
+    pub net_asset_start: Decimal,
+    /// 年末（最后有记录月份）净资产合计
+    #[serde(serialize_with = "serialize_decimal_as_number")]
+    pub net_asset_end: Decimal,
+    /// 年末总资产合计
+    #[serde(serialize_with = "serialize_decimal_as_number")]
+    pub total_asset_end: Decimal,
+    /// 年末总负债合计
+    #[serde(serialize_with = "serialize_decimal_as_number")]
+    pub total_liability_end: Decimal,
+    /// 年初到年末的净资产变化额
+    #[serde(serialize_with = "serialize_decimal_as_number")]
+    pub net_asset_change: Decimal,
+    /// 年初到年末的净资产变化率；年初净资产为 0 时为 null
+    #[serde(serialize_with = "serialize_optional_decimal_as_number")]
+    pub net_asset_change_rate: Option<Decimal>,
+    /// 上一年最后一个有记录月份的净资产；上一年无记录时为 null
+    #[serde(serialize_with = "serialize_optional_decimal_as_number")]
+    pub prev_year_net_asset_end: Option<Decimal>,
+    /// 年末净资产相对上年末的变化率；上一年无记录或上年末为 0 时为 null
+    #[serde(serialize_with = "serialize_optional_decimal_as_number")]
+    pub net_asset_yoy: Option<Decimal>,
+    /// 净资产增长最多的月份
+    pub best_month: Option<AnnualMonthHighlight>,
+    /// 净资产下降最多的月份
+    pub worst_month: Option<AnnualMonthHighlight>,
+    /// 12 个月内的有记录月份汇总点（升序）
+    pub months: Vec<AnnualMonthPoint>,
+    /// 年度备注汇总（按月份、账簿名升序）
+    pub notes: Vec<AnnualNote>,
+    /// 各账簿摘要（按年末净资产降序）
+    pub books: Vec<AnnualBookSummary>,
 }

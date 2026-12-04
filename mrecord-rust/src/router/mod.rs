@@ -81,6 +81,10 @@ pub fn build(state: AppState) -> Router {
             "/book/getBookDetailedStatistics",
             post(handler::fin_book::get_book_detailed_statistics),
         )
+        .route(
+            "/book/getAnnualReport",
+            post(handler::fin_book::get_annual_report),
+        )
         // ==================== 模板项模块 ====================
         // 对应 Java: FinTemplateItemController（@RequestMapping("/tempItem")）
         .route("/tempItem/create", post(handler::fin_template_item::create))
