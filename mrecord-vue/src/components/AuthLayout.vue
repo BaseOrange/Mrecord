@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useThemeStore } from '@/stores/theme'
-import loginBg from '@/assets/login_bg.png'
+// 1x 浅色：webp（原 login_bg.png 509 KB，视觉等价后 23 KB）。
+// 两张 1x 都统一成 webp，避免同一张图 PNG/WebP 各打一份进产物。
+import loginBg from '@/assets/login_bg.webp'
 import loginBg2x from '@/assets/login_bg@2x.webp'
 import loginBgDark from '@/assets/login_bg_dark.webp'
 import loginBgDark2x from '@/assets/login_bg_dark@2x.webp'
