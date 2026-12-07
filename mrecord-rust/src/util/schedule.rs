@@ -4,10 +4,14 @@
 //! Rust 端没有调度框架，定时任务（月度提醒、注销清理）需自行计算下一次触发时间并
 //! `tokio::time::sleep`。本模块统一提供「每天本地时间固定时刻触发一次」的等待时长计算，
 //! 供所有日级定时任务复用，等价于 Java 的 `@Scheduled(cron = "0 m H * * ?")`。
+//!
+//! 实现分两层：公开函数取 `Local::now()`，内部 `*_from` 版本接受任意时区与时刻。
+//! 拆出后者是为了让测试注入固定时间——直接用真实时钟断言「下一次触发时刻」会被
+//! 运行时的时区与当前时刻影响（例如 UTC 00:00–08:08 之间跑 CI 会得到不同结果）。
 
 use std::time::Duration;
 
-use chrono::{Datelike, Local, NaiveDate, NaiveTime, TimeZone};
+use chrono::{DateTime, Datelike, Local, NaiveDate, NaiveTime, TimeZone};
 
 /// 计算距离下一次每天 `hour:minute`（本地时间）触发的等待时长。
 ///
@@ -17,9 +21,18 @@ use chrono::{Datelike, Local, NaiveDate, NaiveTime, TimeZone};
 /// # Panics
 /// 仅当传入非法时分（如 25:61）时 panic，调用方均使用编译期常量。
 pub fn duration_until_daily(hour: u32, minute: u32) -> Duration {
-    let now = Local::now();
+    duration_until_daily_from(Local::now(), hour, minute)
+}
+
+/// `duration_until_daily` 的实现：以 `now` 为基准计算，时区取自 `now`。
+fn duration_until_daily_from<Tz: TimeZone + Clone>(
+    now: DateTime<Tz>,
+    hour: u32,
+    minute: u32,
+) -> Duration {
     let run_time = NaiveTime::from_hms_opt(hour, minute, 0).expect("固定时间合法");
-    let today_run = Local
+    let tz = now.timezone();
+    let today_run = tz
         .from_local_datetime(&now.date_naive().and_time(run_time))
         .single();
 
@@ -27,10 +40,9 @@ pub fn duration_until_daily(hour: u32, minute: u32) -> Duration {
         Some(t) => t,
         None => {
             let tomorrow = now.date_naive().succ_opt().expect("日期递增合法");
-            Local
-                .from_local_datetime(&tomorrow.and_time(run_time))
+            tz.from_local_datetime(&tomorrow.and_time(run_time))
                 .single()
-                .unwrap_or_else(|| now + chrono::Duration::days(1))
+                .unwrap_or_else(|| now.clone() + chrono::Duration::days(1))
         }
     };
 
@@ -46,24 +58,36 @@ pub fn duration_until_daily(hour: u32, minute: u32) -> Duration {
 ///
 /// # Panics
 /// 仅当传入非法月日/时分（如 13 月 32 日 25:61）时 panic，调用方均使用编译期常量。
+/// 注意 `2 月 29 日` 这类并非每年都存在的日期，在非闰年会 panic——当前调用方固定用
+/// 1 月 1 日，不受影响；若将来要支持此类日期，需先改为「跳到下一个存在的年份」。
 pub fn duration_until_yearly(month: u32, day: u32, hour: u32, minute: u32) -> Duration {
-    let now = Local::now();
+    duration_until_yearly_from(Local::now(), month, day, hour, minute)
+}
+
+/// `duration_until_yearly` 的实现：以 `now` 为基准计算，时区取自 `now`。
+fn duration_until_yearly_from<Tz: TimeZone + Clone>(
+    now: DateTime<Tz>,
+    month: u32,
+    day: u32,
+    hour: u32,
+    minute: u32,
+) -> Duration {
     let run_time = NaiveTime::from_hms_opt(hour, minute, 0).expect("固定时间合法");
+    let tz = now.timezone();
 
     let this_year_date = NaiveDate::from_ymd_opt(now.year(), month, day).expect("固定日期合法");
-    let today_run = Local
+    let this_year_run = tz
         .from_local_datetime(&this_year_date.and_time(run_time))
         .single();
 
-    let next_run = match today_run.filter(|t| *t > now) {
+    let next_run = match this_year_run.filter(|t| *t > now) {
         Some(t) => t,
         None => {
             let next_date =
                 NaiveDate::from_ymd_opt(now.year() + 1, month, day).expect("固定日期合法");
-            Local
-                .from_local_datetime(&next_date.and_time(run_time))
+            tz.from_local_datetime(&next_date.and_time(run_time))
                 .single()
-                .unwrap_or_else(|| now + chrono::Duration::days(365))
+                .unwrap_or_else(|| now.clone() + chrono::Duration::days(365))
         }
     };
 
@@ -75,69 +99,121 @@ pub fn duration_until_yearly(month: u32, day: u32, hour: u32, minute: u32) -> Du
 #[cfg(test)]
 mod tests {
     use super::*;
+    use chrono::Utc;
+
+    /// 构造固定的 UTC 时刻：测试不依赖真实时钟，也不受运行环境时区影响。
+    fn utc(year: i32, month: u32, day: u32, hour: u32, minute: u32) -> DateTime<Utc> {
+        Utc.with_ymd_and_hms(year, month, day, hour, minute, 0)
+            .unwrap()
+    }
+
+    /// 两个时刻之间的时长，用于写精确断言（不需要容差）。
+    fn span(from: DateTime<Utc>, to: DateTime<Utc>) -> Duration {
+        (to - from).to_std().unwrap()
+    }
+
+    // ==================== duration_until_daily ====================
 
     #[test]
-    fn duration_until_daily_within_one_day() {
-        // 无论当前时间如何，下一次 08:08 必然在 24 小时之内
+    fn daily_before_run_time_waits_same_day() {
+        let now = utc(2026, 3, 15, 7, 0);
+        assert_eq!(
+            duration_until_daily_from(now, 8, 8),
+            span(now, utc(2026, 3, 15, 8, 8))
+        );
+    }
+
+    #[test]
+    fn daily_after_run_time_waits_next_day() {
+        let now = utc(2026, 3, 15, 9, 0);
+        assert_eq!(
+            duration_until_daily_from(now, 8, 8),
+            span(now, utc(2026, 3, 16, 8, 8))
+        );
+    }
+
+    #[test]
+    fn daily_exactly_at_run_time_waits_next_day() {
+        // 比较用的是严格大于：恰好落在触发时刻时顺延到次日，避免 0 秒等待导致空转
+        let now = utc(2026, 3, 15, 8, 8);
+        assert_eq!(
+            duration_until_daily_from(now, 8, 8),
+            span(now, utc(2026, 3, 16, 8, 8))
+        );
+    }
+
+    #[test]
+    fn daily_wraps_across_year_boundary() {
+        let now = utc(2026, 12, 31, 23, 0);
+        assert_eq!(
+            duration_until_daily_from(now, 0, 0),
+            span(now, utc(2027, 1, 1, 0, 0))
+        );
+    }
+
+    #[test]
+    fn daily_with_real_clock_stays_within_one_day() {
+        // 真实 Local 路径的健全性检查：只断言上下界，不对具体时刻做假设
         let wait = duration_until_daily(8, 8);
         assert!(wait.as_secs() > 0);
         assert!(wait.as_secs() <= 24 * 60 * 60);
     }
 
+    // ==================== duration_until_yearly ====================
+
     #[test]
-    fn duration_until_daily_reaches_past_time_next_day() {
-        // 已过去的时刻（凌晨 00:00）必然排在明天，等待时长接近一整天
-        let now = Local::now();
-        let wait = duration_until_daily(0, 0);
-        // 与「明天 00:00 - 现在」的差值误差不超过 5 秒（计算与断言之间的时间漂移）
-        let tomorrow_midnight = now
-            .date_naive()
-            .succ_opt()
-            .unwrap()
-            .and_hms_opt(0, 0, 0)
-            .unwrap();
-        let expected = (Local
-            .from_local_datetime(&tomorrow_midnight)
-            .single()
-            .unwrap()
-            - now)
-            .to_std()
-            .unwrap();
-        assert!((wait.as_secs() as i64 - expected.as_secs() as i64).abs() <= 5);
+    fn yearly_before_this_year_run_waits_this_year() {
+        let now = utc(2026, 1, 1, 7, 0);
+        assert_eq!(
+            duration_until_yearly_from(now, 1, 1, 8, 8),
+            span(now, utc(2026, 1, 1, 8, 8))
+        );
     }
 
-    // ==================== duration_until_yearly 测试 ====================
+    #[test]
+    fn yearly_after_this_year_run_waits_next_year() {
+        let now = utc(2026, 1, 1, 9, 0);
+        assert_eq!(
+            duration_until_yearly_from(now, 1, 1, 8, 8),
+            span(now, utc(2027, 1, 1, 8, 8))
+        );
+    }
 
     #[test]
-    fn duration_until_yearly_within_one_year() {
-        // 无论当前时间如何，下一次 1 月 1 日 08:08 必然在一年之内
+    fn yearly_mid_year_waits_next_jan_first() {
+        // 回归用例：期望值曾误写成「今天 08:08」而不是「今年 1 月 1 日 08:08」，
+        // 于是当运行时刻早于当天 08:08（CI 的 UTC 00:00–08:08）时必然失败。
+        let now = utc(2026, 3, 15, 7, 0);
+        assert_eq!(
+            duration_until_yearly_from(now, 1, 1, 8, 8),
+            span(now, utc(2027, 1, 1, 8, 8))
+        );
+    }
+
+    #[test]
+    fn yearly_late_december_waits_next_year_same_date() {
+        let now = utc(2026, 12, 31, 9, 0);
+        assert_eq!(
+            duration_until_yearly_from(now, 12, 31, 8, 8),
+            span(now, utc(2027, 12, 31, 8, 8))
+        );
+    }
+
+    #[test]
+    fn yearly_leap_day_before_run_waits_same_day() {
+        // 闰年当天的 2 月 29 日可以正常取到
+        let now = utc(2028, 2, 29, 7, 0);
+        assert_eq!(
+            duration_until_yearly_from(now, 2, 29, 8, 8),
+            span(now, utc(2028, 2, 29, 8, 8))
+        );
+    }
+
+    #[test]
+    fn yearly_with_real_clock_stays_within_one_year() {
+        // 真实 Local 路径的健全性检查：闰年最多 366 天
         let wait = duration_until_yearly(1, 1, 8, 8);
         assert!(wait.as_secs() > 0);
-        // 闰年最多 366 天
         assert!(wait.as_secs() <= 366 * 24 * 60 * 60);
-    }
-
-    #[test]
-    fn duration_until_yearly_matches_expected_next_run() {
-        // 独立重算期望的下一次触发时刻：今天 08:08 未过则今天，否则明年 1 月 1 日 08:08
-        let now = Local::now();
-        let run_time = NaiveTime::from_hms_opt(8, 8, 0).unwrap();
-        let today_run = Local
-            .from_local_datetime(&now.date_naive().and_time(run_time))
-            .single()
-            .unwrap();
-        let expected = if today_run > now {
-            today_run
-        } else {
-            let next_jan1 = NaiveDate::from_ymd_opt(now.year() + 1, 1, 1).unwrap();
-            Local
-                .from_local_datetime(&next_jan1.and_time(run_time))
-                .single()
-                .unwrap()
-        };
-        let wait = duration_until_yearly(1, 1, 8, 8);
-        let expected_dur = (expected - now).to_std().unwrap();
-        // 与「期望时刻 - 现在」的差值误差不超过 5 秒（计算与断言之间的时间漂移）
-        assert!((wait.as_secs() as i64 - expected_dur.as_secs() as i64).abs() <= 5);
     }
 }
