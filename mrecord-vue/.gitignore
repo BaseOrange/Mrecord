@@ -27,6 +27,7 @@ dist-ssr
 *.vue.js
 *.vue.d.ts
 *.d.ts
+!src/env.d.ts
 *.tsbuildinfo
 /src/api/modules/config.js
 /src/router/index.js

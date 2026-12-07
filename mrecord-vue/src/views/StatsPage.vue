@@ -37,6 +37,9 @@ const viewState = computed<'loading' | 'empty' | 'idle'>(() => {
   return 'idle'
 })
 
+// 年度报告入口：跨账簿汇总，与单个账簿无关
+const openReport = () => router.push({ name: 'AnnualReport' })
+
 // 点击卡片 → 详情页
 const onCardClick = (item: BookStatistics) => {
   router.push({
@@ -52,6 +55,20 @@ const onCardClick = (item: BookStatistics) => {
     <PageHeader title="统计" large show-money-toggle />
 
     <div class="page-body">
+      <!-- 年度报告入口 -->
+      <button type="button" class="report-entry" @click="openReport">
+        <span class="report-entry-icon">
+          <AppIcon name="calendar-days" :size="18" />
+        </span>
+        <span class="report-entry-text">
+          <span class="report-entry-title">年度报告</span>
+          <span class="report-entry-sub">12 个月净资产走势与年度高光</span>
+        </span>
+        <span class="report-entry-arrow" aria-hidden="true">
+          <AppIcon name="chevron-right" :size="16" />
+        </span>
+      </button>
+
       <!-- 加载 / 空状态 -->
       <StateView
         v-if="viewState !== 'idle'"
@@ -120,6 +137,58 @@ const onCardClick = (item: BookStatistics) => {
 
 .page-body {
   padding: var(--space-3) var(--page-padding) 0;
+}
+
+/* 年度报告入口 */
+.report-entry {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  text-align: left;
+  padding: var(--space-3) var(--space-4);
+  margin-bottom: var(--space-3);
+  border-radius: var(--radius-lg);
+  background: linear-gradient(120deg, var(--brand-soft, rgba(255, 101, 0, 0.10)), var(--bg-surface) 70%);
+  border: 1px solid var(--brand-weak, rgba(255, 101, 0, 0.18));
+  box-shadow: var(--shadow-sm);
+  cursor: pointer;
+  transition: transform var(--duration-fast) var(--ease-out);
+  -webkit-tap-highlight-color: transparent;
+}
+.report-entry:active {
+  transform: scale(0.985);
+}
+.report-entry-icon {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--brand);
+  color: #fff;
+}
+.report-entry-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.report-entry-title {
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+  color: var(--text-primary);
+}
+.report-entry-sub {
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+}
+.report-entry-arrow {
+  color: var(--text-tertiary);
+  display: flex;
 }
 
 /* 卡片列表 */

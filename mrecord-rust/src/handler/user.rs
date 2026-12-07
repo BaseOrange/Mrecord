@@ -820,32 +820,11 @@ mod tests {
         sys_config::SysConfigService, sys_user_operate_log::SysUserOperateLogService,
         yearly_summary_task::YearlySummaryTask,
     };
-    use sea_orm::{
-        ConnectionTrait, Database, DatabaseConnection, DbBackend, EntityTrait, FromQueryResult,
-        Statement,
-    };
+    use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, FromQueryResult, Statement};
 
     /// 建用户表 + 配置表（激活流程会读 SYS_CONFIG 的 webSite）。
     async fn setup_db() -> DatabaseConnection {
-        let db = Database::connect("sqlite::memory:")
-            .await
-            .expect("连接内存库失败");
-        for ddl in [
-            "CREATE TABLE IF NOT EXISTS SYS_USER (
-                MR_ID TEXT PRIMARY KEY, MR_EMAIL TEXT, MR_PASSWORD TEXT, MR_NICKNAME TEXT,
-                MR_ADMIN INTEGER DEFAULT 0, MR_STATUS INTEGER DEFAULT 1, MR_AVATAR TEXT,
-                MR_REMIND_ENABLED INTEGER, MR_REMIND_DAY INTEGER, MR_CANCEL_TIME TEXT,
-                MR_CREATE_BY TEXT, MR_CREATE_TIME TEXT DEFAULT CURRENT_TIMESTAMP,
-                MR_UPDATE_BY TEXT, MR_UPDATE_TIME TEXT, MR_IS_DELETED INTEGER DEFAULT 0
-            )",
-            "CREATE TABLE IF NOT EXISTS SYS_CONFIG (
-                MR_ID TEXT PRIMARY KEY, MR_CONFIG_KEY TEXT, MR_CONFIG_VALUE TEXT,
-                MR_CREATE_BY TEXT, MR_CREATE_TIME TEXT DEFAULT CURRENT_TIMESTAMP,
-                MR_UPDATE_BY TEXT, MR_UPDATE_TIME TEXT, MR_IS_DELETED INTEGER DEFAULT 0
-            )",
-        ] {
-            db.execute_unprepared(ddl).await.expect("建表失败");
-        }
+        let db = crate::test_support::setup_test_db().await;
         db
     }
 

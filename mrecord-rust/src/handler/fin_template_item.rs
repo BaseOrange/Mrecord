@@ -14,7 +14,6 @@ use crate::{
     AppState,
     common::{res_code::ResCode, result::ApiResponse, user_context::AuthUser},
     entity::{
-        fin_book::{Column as BookCol, Entity as BookEntity},
         fin_month_item_record::{Column as MonthItemCol, Entity as MonthItemEntity},
         fin_template_item::{
             self, ActiveModel as TemplateItemActive, Column as TemplateItemCol,
@@ -47,14 +46,14 @@ async fn check_book_and_get_template_items<C>(
 where
     C: ConnectionTrait,
 {
-    // 通过 JOIN 查询校验所有权并获取模板项
-    // 对应 SQL: SELECT fti.* FROM FIN_BOOK fb INNER JOIN FIN_TEMPLATE_ITEM fti ...
-    let _book = BookEntity::find_by_id(book_id.to_string())
-        .filter(BookCol::UserId.eq(user_id))
-        .filter(BookCol::IsDeleted.eq(0))
-        .one(db)
-        .await?
-        .ok_or(AppError::ResCode(ResCode::FinBookNotFound))?;
+    // MR-06：共享成员（含 viewer）也能读取模板项，权限统一走 book_access。
+    crate::service::book_access::check_book_access(
+        db,
+        book_id,
+        user_id,
+        crate::service::book_access::BookRole::Viewer,
+    )
+    .await?;
 
     // 如果账簿存在，查询模板项
     let items = TemplateItemEntity::find()
@@ -74,19 +73,17 @@ where
 /// 后者甚至用内部 `selectByFinBookId`（不带 userId 过滤）读取源账簿模板——
 /// 任意登录用户可读取他人模板并写入任意账簿（IDOR 读写）。Rust 要求操作涉及的
 /// 账簿必须属于当前登录用户，否则返回 `FinBookNotFound`。
-async fn check_book_ownership<C>(db: &C, book_id: &str, user_id: &str) -> Result<(), AppError>
+async fn check_book_ownership<C>(
+    db: &C,
+    book_id: &str,
+    user_id: &str,
+    required: crate::service::book_access::BookRole,
+) -> Result<(), AppError>
 where
     C: ConnectionTrait,
 {
-    let exists = BookEntity::find_by_id(book_id.to_string())
-        .filter(BookCol::UserId.eq(user_id))
-        .filter(BookCol::IsDeleted.eq(0))
-        .one(db)
-        .await?
-        .is_some();
-    if !exists {
-        return Err(AppError::ResCode(ResCode::FinBookNotFound));
-    }
+    // MR-06：模板项读取要求 viewer，创建/修改/删除/复制要求 editor。
+    crate::service::book_access::check_book_access(db, book_id, user_id, required).await?;
     Ok(())
 }
 
@@ -139,7 +136,13 @@ pub async fn create(
     }
 
     // 校验账簿权限（仅归属，不要求已有模板项——否则新账簿无法创建首个模板项）
-    check_book_ownership(&state.db, book_id, &user_id).await?;
+    check_book_ownership(
+        &state.db,
+        book_id,
+        &user_id,
+        crate::service::book_access::BookRole::Editor,
+    )
+    .await?;
 
     // 模板项列表为空（含字段缺失）→ FinItemTempNotExist，对齐 Java
     let item_list = require_template_item_list(params.item_list)?;
@@ -209,7 +212,13 @@ pub async fn update(
 
     let txn = state.db.begin().await?;
     // 校验账簿权限（仅归属；已有模板项可为空——允许给无模板账簿新增首项）
-    check_book_ownership(&txn, book_id, &user_id).await?;
+    check_book_ownership(
+        &txn,
+        book_id,
+        &user_id,
+        crate::service::book_access::BookRole::Editor,
+    )
+    .await?;
     let existing_items = get_active_template_items(&txn, book_id).await?;
     let existing_map: std::collections::HashMap<_, _> = existing_items
         .into_iter()
@@ -302,8 +311,20 @@ pub async fn copy(
     }
 
     // 校验源/目标账簿均属于当前登录用户（Java 无此校验 → IDOR）
-    check_book_ownership(&state.db, old_book_id, &user_id).await?;
-    check_book_ownership(&state.db, new_book_id, &user_id).await?;
+    check_book_ownership(
+        &state.db,
+        old_book_id,
+        &user_id,
+        crate::service::book_access::BookRole::Editor,
+    )
+    .await?;
+    check_book_ownership(
+        &state.db,
+        new_book_id,
+        &user_id,
+        crate::service::book_access::BookRole::Owner,
+    )
+    .await?;
 
     let source_items = get_active_template_items(&state.db, old_book_id).await?;
     if source_items.is_empty() {
@@ -354,7 +375,13 @@ pub async fn archive(
     }
 
     let txn = state.db.begin().await?;
-    check_book_ownership(&txn, book_id, &user_id).await?;
+    check_book_ownership(
+        &txn,
+        book_id,
+        &user_id,
+        crate::service::book_access::BookRole::Editor,
+    )
+    .await?;
 
     let existing = TemplateItemEntity::find_by_id(template_item_id.to_string())
         .filter(TemplateItemCol::BookId.eq(book_id))
@@ -400,7 +427,13 @@ pub async fn delete(
 
     let txn = state.db.begin().await?;
     // 校验账簿归属（Java 无此校验 → IDOR）
-    check_book_ownership(&txn, book_id, &user_id).await?;
+    check_book_ownership(
+        &txn,
+        book_id,
+        &user_id,
+        crate::service::book_access::BookRole::Editor,
+    )
+    .await?;
 
     // 模板项必须存在、属于该账簿且未删除
     let existing = TemplateItemEntity::find_by_id(template_item_id.to_string())
@@ -475,10 +508,7 @@ mod tests {
         yearly_summary_task::YearlySummaryTask,
     };
     use axum::extract::State;
-    use sea_orm::{
-        ConnectionTrait, Database, DatabaseConnection, DbBackend, EntityTrait, FromQueryResult,
-        Statement,
-    };
+    use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, FromQueryResult, Statement};
 
     fn entry(name: &str) -> TemplateItemEntry {
         TemplateItemEntry {
@@ -567,31 +597,7 @@ mod tests {
 
     /// 建好 FIN_BOOK / FIN_TEMPLATE_ITEM（对齐 `schema.sql`）。
     async fn setup_db() -> DatabaseConnection {
-        let db = Database::connect("sqlite::memory:")
-            .await
-            .expect("连接内存库失败");
-        for ddl in [
-            "CREATE TABLE IF NOT EXISTS FIN_BOOK (
-                MR_ID TEXT PRIMARY KEY, MR_USER_ID TEXT, MR_BOOK_NAME TEXT,
-                MR_CREATE_BY TEXT, MR_CREATE_TIME TEXT DEFAULT CURRENT_TIMESTAMP,
-                MR_UPDATE_BY TEXT, MR_UPDATE_TIME TEXT, MR_IS_DELETED INTEGER DEFAULT 0
-            )",
-            "CREATE TABLE IF NOT EXISTS FIN_TEMPLATE_ITEM (
-                MR_ID TEXT PRIMARY KEY, MR_BOOK_ID TEXT, MR_ITEM_NAME TEXT, MR_ITEM_TYPE INTEGER,
-                MR_ICON TEXT, MR_SORT TEXT, MR_ARCHIVED INTEGER NOT NULL DEFAULT 0,
-                MR_CREATE_BY TEXT, MR_CREATE_TIME TEXT DEFAULT CURRENT_TIMESTAMP,
-                MR_UPDATE_BY TEXT, MR_UPDATE_TIME TEXT, MR_IS_DELETED INTEGER DEFAULT 0
-            )",
-            "CREATE TABLE IF NOT EXISTS FIN_MONTH_ITEM_RECORD (
-                MR_ID TEXT PRIMARY KEY, MR_YEAR INTEGER, MR_MONTH INTEGER, MR_BOOK_ID TEXT,
-                MR_TEMPLATE_ITEM_ID TEXT, MR_ITEM_VALUE REAL,
-                MR_CREATE_BY TEXT, MR_CREATE_TIME TEXT DEFAULT CURRENT_TIMESTAMP,
-                MR_UPDATE_BY TEXT, MR_UPDATE_TIME TEXT, MR_IS_DELETED INTEGER DEFAULT 0
-            )",
-        ] {
-            db.execute_unprepared(ddl).await.expect("建表失败");
-        }
-        db
+        crate::test_support::setup_test_db().await
     }
 
     /// 用内存库构造最小可用的 `AppState`（handler 只用到 db 与 AuthUser）。
@@ -678,6 +684,39 @@ mod tests {
 
         assert_eq!(res.0.data.unwrap().len(), 2);
         assert_eq!(count_active_templates(&db, "bk1").await, 2);
+    }
+
+    /// MR-06：被共享的只读成员也能读取账簿的模板项（此前仍按 owner 过滤 → 14101）。
+    #[tokio::test]
+    async fn list_allows_viewer_member_to_read_templates() {
+        let db = setup_db().await;
+        insert_book(&db, "bk1", "owner").await;
+        db.execute_unprepared(
+            "INSERT INTO FIN_BOOK_MEMBER (MR_ID, MR_BOOK_ID, MR_USER_ID, MR_ROLE, MR_STATUS)
+             VALUES ('m1', 'bk1', 'viewer1', 'viewer', 'active')",
+        )
+        .await
+        .expect("插入成员失败");
+        db.execute_unprepared(
+            "INSERT INTO FIN_TEMPLATE_ITEM (MR_ID, MR_BOOK_ID, MR_ITEM_NAME, MR_ITEM_TYPE, MR_ICON, MR_SORT)
+             VALUES ('t1', 'bk1', '现金', 1, '', '0')",
+        )
+        .await
+        .expect("插入模板项失败");
+
+        let res = list(
+            AuthUser("viewer1".into()),
+            State(test_state(db)),
+            Json(FinTempItemDto {
+                book_id: "bk1".to_string(),
+                old_book_id: None,
+                item_list: None,
+            }),
+        )
+        .await
+        .expect("只读成员应能读取模板项");
+
+        assert_eq!(res.0.data.unwrap().len(), 1);
     }
 
     /// 【有意收紧】无归属的用户不能给他人的账簿创建模板项（Java 无此校验 → IDOR 写入）。

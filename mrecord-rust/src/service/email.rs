@@ -46,6 +46,8 @@ const TEMPLATE_PASSWORD: &str = include_str!("../../resources/mail/mr-password.h
 const TEMPLATE_BOOKKEEP: &str = include_str!("../../resources/mail/mr-bookkeep.html");
 /// 年度总结邮件模板（对应 Java `mail/mr-year.html`）
 const TEMPLATE_YEAR: &str = include_str!("../../resources/mail/mr-year.html");
+/// 账簿共享邀请邮件模板（MR-06，Rust 新增）
+const TEMPLATE_INVITE: &str = include_str!("../../resources/mail/mr-invite.html");
 /// 账簿导出完成模板（对应 Java `mail/mr-export.html`）
 #[allow(dead_code)]
 const TEMPLATE_EXPORT: &str = include_str!("../../resources/mail/mr-export.html");
@@ -161,6 +163,30 @@ impl EmailService {
             &subject,
             TEMPLATE_YEAR,
             "年度总结邮件发送失败",
+            false,
+        )
+        .await
+    }
+
+    /// 发送账簿共享邀请邮件（MR-06）。
+    ///
+    /// 对应 Java: 无。邀请已落库，邮件失败不影响邀请本身，因此 `mandatory = false`
+    /// （SMTP 未配置时只记 warn 并跳过）。
+    pub async fn send_book_invite_email(
+        &self,
+        db: &DatabaseConnection,
+        params: MailParams,
+    ) -> Result<(), AppError> {
+        let subject = format!(
+            "【MRecord｜月衡】{} 邀请你加入账簿「{}」",
+            params.inviter_name, params.book_name
+        );
+        self.send_with_db_config(
+            db,
+            &params,
+            &subject,
+            TEMPLATE_INVITE,
+            "账簿邀请邮件发送失败",
             false,
         )
         .await

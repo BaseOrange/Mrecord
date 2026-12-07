@@ -6,11 +6,11 @@ import '@/styles/tokens.css'
 import '@/styles/themes/light.css'
 import '@/styles/themes/dark.css'
 import '@/styles/base.css'
-// Inter（仅 Latin 子集，自托管）：非 Apple 设备上对齐 SF Pro 的几何无衬线观感
-import '@fontsource/inter/400.css'
-import '@fontsource/inter/500.css'
-import '@fontsource/inter/600.css'
-import '@fontsource/inter/700.css'
+// Inter（仅 Latin 子集，自托管）：非 Apple 设备上对齐 SF Pro 的几何无衬线观感。
+// 字体声明集中在 fonts.css 里手写，只保留 400/500/600/700 × latin × woff2 四个文件；
+// 直接 import @fontsource 的字重入口会连带打包 cyrillic/greek/vietnamese 等
+// 用不到的子集和 woff 双格式，产物里会多出 50+ 个字体文件（约 860 KB）。
+import '@/styles/fonts.css'
 import App from './App.vue'
 import router from './router'
 import {pushErrorLog} from './utils/errorLog'

@@ -2,6 +2,7 @@
 export * from './types'
 export * from './modules/user'
 export * from './modules/book'
+export * from './modules/bookMember'
 export * from './modules/tempItem'
 export * from './modules/monthItem'
 export * from './modules/monthRecord'

@@ -108,6 +108,21 @@ where
     }
 }
 
+/// 序列化**可空**金额：`Some` 按 [`serialize_decimal_as_number`] 输出 JSON 数字，
+/// `None` 输出 `null`。
+pub fn serialize_optional_decimal_as_number<S>(
+    value: &Option<Decimal>,
+    serializer: S,
+) -> Result<S::Ok, S::Error>
+where
+    S: Serializer,
+{
+    match value {
+        Some(value) => serialize_decimal_as_number(value, serializer),
+        None => serializer.serialize_none(),
+    }
+}
+
 /// 从 JSON 数字或字符串解析**可空**金额（缺失或 `null` 解析为 `None`）。
 ///
 /// 供请求 DTO 的 `#[serde(default, deserialize_with = "...")]` 使用，把「金额缺失」

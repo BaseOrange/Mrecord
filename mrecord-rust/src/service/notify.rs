@@ -57,9 +57,6 @@ impl Notification<'_> {
 /// 渠道发送器。
 #[async_trait]
 pub trait Notifier: Send + Sync {
-    /// 渠道显示名。
-    fn name(&self) -> &'static str;
-
     /// 发送一条通知。
     async fn send(&self, notification: &Notification<'_>) -> Result<(), String>;
 }
@@ -539,10 +536,6 @@ struct BarkNotifier {
 
 #[async_trait]
 impl Notifier for BarkNotifier {
-    fn name(&self) -> &'static str {
-        "Bark"
-    }
-
     async fn send(&self, notification: &Notification<'_>) -> Result<(), String> {
         let body = json!({
             "title": notification.title,
@@ -562,10 +555,6 @@ struct NtfyNotifier {
 
 #[async_trait]
 impl Notifier for NtfyNotifier {
-    fn name(&self) -> &'static str {
-        "ntfy"
-    }
-
     async fn send(&self, notification: &Notification<'_>) -> Result<(), String> {
         let title = notification.title.replace(['\r', '\n'], " ");
         let mut request =
@@ -585,10 +574,6 @@ struct WecomNotifier {
 
 #[async_trait]
 impl Notifier for WecomNotifier {
-    fn name(&self) -> &'static str {
-        "企业微信"
-    }
-
     async fn send(&self, notification: &Notification<'_>) -> Result<(), String> {
         let body = json!({
             "msgtype": "text",
@@ -606,10 +591,6 @@ struct FeishuNotifier {
 
 #[async_trait]
 impl Notifier for FeishuNotifier {
-    fn name(&self) -> &'static str {
-        "飞书"
-    }
-
     async fn send(&self, notification: &Notification<'_>) -> Result<(), String> {
         let mut body = json!({
             "msg_type": "text",
@@ -632,10 +613,6 @@ struct TelegramNotifier {
 
 #[async_trait]
 impl Notifier for TelegramNotifier {
-    fn name(&self) -> &'static str {
-        "Telegram"
-    }
-
     async fn send(&self, notification: &Notification<'_>) -> Result<(), String> {
         let body = json!({
             "chat_id": self.chat_id,
@@ -663,10 +640,6 @@ struct GenericWebhookNotifier {
 
 #[async_trait]
 impl Notifier for GenericWebhookNotifier {
-    fn name(&self) -> &'static str {
-        "Webhook"
-    }
-
     async fn send(&self, notification: &Notification<'_>) -> Result<(), String> {
         let body = json!({
             "title": notification.title,

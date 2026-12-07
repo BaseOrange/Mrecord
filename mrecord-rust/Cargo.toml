@@ -4,12 +4,36 @@ members = ["."]
 
 [package]
 name = "mrecord-rust"
-version = "2.3.0"
+version = "2.4.0"
 edition = "2024"
+
+# ==================== 发布产物体积优化 ====================
+# 本二进制是唯一发布物：前端静态资源经 `include_dir!` 内嵌，再被 fnpack 压成 .fpk。
+# 默认 release（opt-level=3、无 LTO、codegen-units=16、unwind）编出来 19.5 MB，
+# 其中 .text 11.7 MB + .eh_frame 1.2 MB + .gcc_except_table 0.75 MB。
+# 下面这组参数把体积放在性能之前（本项目是月更的记账应用，请求量极低）：
+#   opt-level = "z"     —— 优先压体积，等价于 clang -Oz
+#   lto = "fat"         —— 跨 crate 内联 + 死代码消除，收益最大的一项
+#   codegen-units = 1   —— 单 CGU 才能让 LTO 真正跨模块优化（同时略微更快）
+#   panic = "abort"     —— 去掉 unwind 表与 landing pad（eh_frame/gcc_except_table 大部分）
+#   strip = true        —— 去掉符号表（musl 静态二进制里仍有非 debug 符号）
+#   incremental = false —— 发布构建不需要增量缓存
+[profile.release]
+opt-level = "z"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true
+incremental = false
 
 [dependencies]
 axum = "0.8"
-tokio = { version = "1", features = ["full"] }
+# 只声明实际用到的 runtime 能力（原为 "full"）：
+#   rt-multi-thread / macros —— #[tokio::main]、spawn
+#   net / time / fs / sync / io-util —— TcpListener、UnixListener、sleep、备份文件读写、
+#                                       Mutex、AsyncRead/Write
+# 不启用 process（无子进程）、signal（无优雅关闭钩子）、io-std、parking_lot。
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "fs", "sync", "io-util"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tracing = "0.1"

@@ -5,6 +5,9 @@ mod db;
 mod entity;
 mod error;
 mod handler;
+#[cfg(test)]
+mod test_support;
+
 mod middleware;
 mod migration;
 mod model;

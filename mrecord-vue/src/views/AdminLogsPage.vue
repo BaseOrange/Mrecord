@@ -48,10 +48,10 @@ async function loadLogs(reset = false): Promise<boolean> {
       }
     }
 
-    if (records.length < pageParams.pageSize || pageParams.pageNum >= res.totalPage) {
+    if (records.length < (pageParams.pageSize ?? 15) || (pageParams.pageNum ?? 1) >= res.totalPage) {
       hasMore.value = false
     } else {
-      pageParams.pageNum += 1
+      pageParams.pageNum = (pageParams.pageNum ?? 1) + 1
     }
     return true
   } catch {

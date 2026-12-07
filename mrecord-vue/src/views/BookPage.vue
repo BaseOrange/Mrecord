@@ -185,6 +185,10 @@ const handleCreate = async () => {
   }
 }
 
+// ---- 角色（MR-06）----
+const ROLE_TEXT: Record<string, string> = { owner: '所有者', editor: '可编辑', viewer: '只读' }
+const roleText = (role?: string) => ROLE_TEXT[role || 'owner'] || ''
+
 // ---- 卡片点击跳转 ----
 const onBookClick = (book: BookInfo) => {
   router.push({
@@ -203,8 +207,29 @@ const openActionMenu = (book: BookInfo) => {
   showActionMenu.value = true
 }
 
+const actionList = computed(() => {
+  const role = activeBook.value?.role || 'owner'
+  const items: any[] = []
+  if (role !== 'viewer') {
+    items.push({ name: '编辑账目模板', key: 'editTemplate' })
+  }
+  items.push({ name: '成员管理', key: 'members' })
+  if (role === 'owner') {
+    items.push({ name: '修改账簿名称', key: 'rename' })
+    items.push({ name: '删除当前账簿', key: 'delete', color: 'var(--semantic-danger)' })
+  }
+  return items
+})
+
 const onActionSelect = (action: any) => {
-  if (action.key === 'rename') {
+  if (action.key === 'members') {
+    showActionMenu.value = false
+    router.push({
+      name: 'BookMembers',
+      params: { bookId: activeBook.value?.id },
+      query: { name: activeBook.value?.bookName }
+    })
+  } else if (action.key === 'rename') {
     openRenameDialog()
   } else if (action.key === 'editTemplate') {
     showActionMenu.value = false
@@ -319,6 +344,9 @@ const handleDelete = async () => {
           @click="onBookClick(book)"
         >
           <template #trailing>
+            <span v-if="book.role && book.role !== 'owner'" class="role-tag" :class="`role-${book.role}`">
+              {{ roleText(book.role) }}
+            </span>
             <button
               class="more-btn"
               type="button"
@@ -362,11 +390,7 @@ const handleDelete = async () => {
     <!-- 操作菜单（Apple 风：纯文本行，危险项红色） -->
     <var-action-sheet
       v-model:show="showActionMenu"
-      :actions="[
-        { name: '编辑账目模板', key: 'editTemplate' } as any,
-        { name: '修改账簿名称', key: 'rename' } as any,
-        { name: '删除当前账簿', key: 'delete', color: 'var(--semantic-danger)' } as any
-      ]"
+      :actions="actionList"
       @select="onActionSelect"
     />
 
@@ -449,6 +473,23 @@ const handleDelete = async () => {
 .pull-refresh-text {
   font-size: var(--text-sm);
   color: var(--text-secondary);
+}
+
+/* 角色标识 */
+.role-tag {
+  flex-shrink: 0;
+  font-size: 10px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  margin-right: 2px;
+}
+.role-editor {
+  color: var(--semantic-up);
+  background: color-mix(in srgb, var(--semantic-up) 12%, transparent);
+}
+.role-viewer {
+  color: var(--text-secondary);
+  background: var(--bg-surface-2);
 }
 
 /* 更多操作按钮 */

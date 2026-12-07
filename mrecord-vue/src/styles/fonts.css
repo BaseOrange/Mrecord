@@ -1,0 +1,47 @@
+/**
+ * Inter 自托管字体（精简子集）
+ *
+ * 为什么不用 `@fontsource/inter/400.css` 这类入口：
+ *   那些入口会把每个字重的 **全部语言子集**（cyrillic / cyrillic-ext / greek /
+ *   greek-ext / latin / latin-ext / vietnamese）× 两种格式（woff2 + woff）全部
+ *   声明进来，构建产物里落地 56 个字体文件、约 960 KB。
+ *   本应用界面是中文，Latin 之外的西里尔/希腊/越南子集一个字形都用不到；
+ *   woff / woff2 双格式也只有 2016 年以前的浏览器才需要。
+ *
+ * 这里只保留：4 个实际使用的字重 × latin 子集 × woff2，共 4 个文件约 97 KB。
+ * CJK 一律走系统字体（见 tokens.css 的 --font-sans），所以不需要中文字体包。
+ *
+ * 路径用相对 node_modules 的写法，交给 Vite 在构建期解析、hash 并输出到 assets/。
+ */
+
+@font-face {
+    font-family: 'Inter';
+    font-style: normal;
+    font-weight: 400;
+    font-display: swap;
+    src: url('../../node_modules/@fontsource/inter/files/inter-latin-400-normal.woff2') format('woff2');
+}
+
+@font-face {
+    font-family: 'Inter';
+    font-style: normal;
+    font-weight: 500;
+    font-display: swap;
+    src: url('../../node_modules/@fontsource/inter/files/inter-latin-500-normal.woff2') format('woff2');
+}
+
+@font-face {
+    font-family: 'Inter';
+    font-style: normal;
+    font-weight: 600;
+    font-display: swap;
+    src: url('../../node_modules/@fontsource/inter/files/inter-latin-600-normal.woff2') format('woff2');
+}
+
+@font-face {
+    font-family: 'Inter';
+    font-style: normal;
+    font-weight: 700;
+    font-display: swap;
+    src: url('../../node_modules/@fontsource/inter/files/inter-latin-700-normal.woff2') format('woff2');
+}

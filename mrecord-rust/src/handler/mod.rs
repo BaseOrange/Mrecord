@@ -1,4 +1,5 @@
 pub mod backup;
+pub mod book_member;
 pub mod diagnostic;
 pub mod fin_book;
 pub mod fin_month_item_record;

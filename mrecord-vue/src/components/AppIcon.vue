@@ -37,6 +37,11 @@ import {
     LockKeyhole,
     MailCheck,
     PartyPopper,
+    Printer,
+    Users,
+    UserPlus,
+    LogOut,
+    Clock,
 } from 'lucide-vue-next'
 
 /**
@@ -84,6 +89,11 @@ const ICONS: Record<string, Component> = {
     'notebook-text': NotebookText,
     'circle-plus': CirclePlus,
     share: Share,
+    printer: Printer,
+    users: Users,
+    'user-plus': UserPlus,
+    'log-out': LogOut,
+    clock: Clock,
     'shield-check': ShieldCheck,
     'triangle-alert': TriangleAlert,
     x: X,
@@ -100,7 +110,6 @@ const ICONS: Record<string, Component> = {
     mail: Mail,
     eye: Eye,
     'eye-off': EyeOff,
-    'shield-check': ShieldCheck,
     check: Check,
     'refresh-cw': RefreshCw,
     key: KeyRound,

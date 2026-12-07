@@ -61,11 +61,24 @@ export default defineConfig(({mode}) => {
             chunkSizeWarningLimit: 700,
             rollupOptions: {
                 output: {
+                    // 分块原则：首屏必需的第三方单独成块，便于长期缓存；懒加载页面
+                    // 独占的库（chart.js）不进首屏预加载。
+                    //
+                    // 注意 Vue 全家桶必须显式归入同一块：只给 vuedraggable 单独分块时，
+                    // rolldown 会把 vue / @vue/shared / @vue/runtime-* 一并塞进那个
+                    // 名字叫 vendor-draggable 的块（实测 296 KB），语义完全误导。
                     manualChunks(id) {
-                        if (id.includes('node_modules/chart.js')) return 'vendor-chart'
-                        if (id.includes('node_modules/@varlet/ui')) return 'vendor-varlet'
-                        if (id.includes('node_modules/vue-router')) return 'vendor-router'
-                        if (id.includes('node_modules/vuedraggable')) return 'vendor-draggable'
+                        if (!id.includes('node_modules')) return
+                        if (id.includes('chart.js')) return 'vendor-chart'
+                        if (id.includes('@varlet')) return 'vendor-varlet'
+                        if (
+                            id.includes('/node_modules/vue/') ||
+                            id.includes('/node_modules/@vue/') ||
+                            id.includes('vue-router') ||
+                            id.includes('pinia') ||
+                            id.includes('vuedraggable') ||
+                            id.includes('sortablejs')
+                        ) return 'vendor-vue'
                     }
                 }
             }

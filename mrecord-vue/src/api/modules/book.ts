@@ -9,6 +9,8 @@ export interface BookInfo extends BaseEntity {
     userId?: string
     /** 账簿名称 */
     bookName?: string
+    /** 当前用户对该账簿的角色（MR-06）：owner / editor / viewer */
+    role?: 'owner' | 'editor' | 'viewer'
 }
 
 /** 账簿统计数据（含审计字段） */
@@ -97,4 +99,98 @@ export function getMyDataStatistics() {
 /** 获取指定账簿详细统计数据 */
 export function getBookDetailedStatistics(data: DeleteBookParams) {
     return post<BookDetailedStatistics>('/book/getBookDetailedStatistics', data)
+}
+
+// ==================== 年度报告（MR-09） ====================
+
+/** 年度报告查询参数 */
+export interface AnnualReportParams {
+    /** 年份；缺省时后端取最近一个有数据的年份 */
+    year?: number
+}
+
+/** 年度报告单月汇总点 */
+export interface AnnualMonthPoint {
+    /** 月份 1-12 */
+    month: number
+    /** 当月总资产（跨账簿合计） */
+    totalAsset: number
+    /** 当月总负债（跨账簿合计） */
+    totalLiability: number
+    /** 当月净资产（跨账簿合计） */
+    netAsset: number
+}
+
+/** 最佳 / 最差月份高亮 */
+export interface AnnualMonthHighlight {
+    /** 变化发生的月份（后一个月） */
+    month: number
+    /** 相对上一个有记录月份的净资产变化金额 */
+    netAssetChange: number
+    /** 变化率（百分比）；基准为 0 时为 null */
+    changeRate?: number | null
+}
+
+/** 年度备注 */
+export interface AnnualNote {
+    month: number
+    bookId: string
+    bookName: string
+    note: string
+}
+
+/** 单个账簿的年度摘要 */
+export interface AnnualBookSummary {
+    bookId: string
+    bookName: string
+    /** 当年有记录的月份数 */
+    recordedMonths: number
+    /** 首个有记录月份的净资产 */
+    netAssetStart: number
+    /** 最后有记录月份的净资产 */
+    netAssetEnd: number
+    totalAssetEnd: number
+    totalLiabilityEnd: number
+}
+
+/** 全用户跨账簿年度报告 */
+export interface AnnualReport {
+    /** 报告年份 */
+    year: number
+    /** 有月度汇总记录的全部年份（降序） */
+    availableYears: number[]
+    /** 在册账簿数量 */
+    bookCount: number
+    /** 报告年份的月度明细记录条数 */
+    itemCount: number
+    /** 有记录的月份数 */
+    recordedMonths: number
+    /** 首个有记录月份 */
+    startMonth?: number | null
+    /** 最后一个有记录月份 */
+    endMonth?: number | null
+    netAssetStart: number
+    netAssetEnd: number
+    totalAssetEnd: number
+    totalLiabilityEnd: number
+    netAssetChange: number
+    /** 年初到年末的变化率（百分比）；年初为 0 时为 null */
+    netAssetChangeRate?: number | null
+    /** 上一年末净资产；上一年无记录时为 null */
+    prevYearNetAssetEnd?: number | null
+    /** 年末相对上年末的变化率（百分比） */
+    netAssetYoy?: number | null
+    bestMonth?: AnnualMonthHighlight | null
+    worstMonth?: AnnualMonthHighlight | null
+    /** 有记录月份的汇总点（升序，可能缺月） */
+    months: AnnualMonthPoint[]
+    /** 年度备注汇总 */
+    notes: AnnualNote[]
+    /** 各账簿摘要（按年末净资产降序） */
+    books: AnnualBookSummary[]
+}
+
+/** 获取全用户跨账簿年度报告 */
+export function getAnnualReport(data?: AnnualReportParams) {
+    return post<AnnualReport>('/book/getAnnualReport', data ?? {})
 }

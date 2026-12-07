@@ -6,7 +6,6 @@ import {useUserStore} from '@/stores/user'
 import {changePassword, logout} from '@/api'
 import {md5} from 'js-md5'
 import PageHeader from '@/components/PageHeader.vue'
-import AppIcon from '@/components/AppIcon.vue'
 
 const router = useRouter()
 const userStore = useUserStore()

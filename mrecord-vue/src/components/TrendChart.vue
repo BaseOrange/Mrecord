@@ -9,7 +9,7 @@ Chart.register(LineController, LineElement, PointElement, LinearScale, CategoryS
 
 interface Dataset {
   label: string
-  data: number[]
+  data: (number | null)[]
   /** 线条色：hex 或 CSS 变量（如 var(--brand)），变量在渲染时解析 */
   color: string
   fill?: boolean
@@ -104,7 +104,7 @@ const renderChart = () => {
           ? {
               display: true,
               text: props.title,
-              font: { size: 14, weight: '600' },
+              font: { size: 14, weight: 600 },
               color: onSurfaceColor,
               padding: { top: 8, bottom: 12 },
             }
@@ -133,6 +133,8 @@ const renderChart = () => {
               const name = ctx.dataset.label || ''
               if (masked.value) return name ? `${name}: ${MASKED_AMOUNT}` : MASKED_AMOUNT
               const val = typeof ctx.parsed.y === 'number' ? ctx.parsed.y : 0
+              // 缺月（null）不显示 tooltip 数值，避免把空档误报成 0
+              if (ctx.parsed.y === null || ctx.parsed.y === undefined) return ''
               const value =
                 props.unit === 'percent'
                   ? `${val > 0 ? '+' : ''}${val.toFixed(2)}%`
@@ -154,7 +156,6 @@ const renderChart = () => {
           border: { display: false },
           grid: {
             color: gridColor,
-            drawBorder: false,
           },
           ticks: {
             font: { size: 11 },

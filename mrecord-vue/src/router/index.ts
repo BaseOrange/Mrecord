@@ -181,6 +181,24 @@ const router = createRouter({
             meta: {title: '记账', transition: 'slide-up'}
         },
         {
+            path: '/report',
+            name: 'AnnualReport',
+            component: () => import('@/views/AnnualReport.vue'),
+            meta: {title: '年度报告', transition: 'slide-up'}
+        },
+        {
+            path: '/book/:bookId/members',
+            name: 'BookMembers',
+            component: () => import('@/views/BookMembers.vue'),
+            meta: {title: '成员管理', transition: 'slide-up'}
+        },
+        {
+            path: '/book/invite',
+            name: 'BookInvite',
+            component: () => import('@/views/InviteAccept.vue'),
+            meta: {title: '账簿邀请'}
+        },
+        {
             path: '/book/:bookId/stats',
             name: 'BookStatsDetail',
             component: () => import('@/views/BookStatsDetail.vue'),

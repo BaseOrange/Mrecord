@@ -11,7 +11,6 @@ use crate::{
     common::{res_code::ResCode, result::ApiResponse, user_context::AuthUser},
     entity::{
         fin_book,
-        fin_book::{Column as BookCol, Entity as BookEntity},
         fin_month_record::{Column as MonthRecordCol, Entity as MonthRecordEntity},
     },
     error::AppError,
@@ -37,13 +36,14 @@ async fn check_book_ownership(
     book_id: &str,
     user_id: &str,
 ) -> Result<fin_book::Model, AppError> {
-    let book = BookEntity::find_by_id(book_id.to_string())
-        .filter(BookCol::UserId.eq(user_id))
-        .filter(BookCol::IsDeleted.eq(0))
-        .one(&state.db)
-        .await?
-        .ok_or(AppError::ResCode(ResCode::FinBookNotFound))?;
-
+    // MR-06：共享成员（viewer 及以上）均可读取账簿月度汇总。
+    let (book, _) = crate::service::book_access::check_book_access(
+        &state.db,
+        book_id,
+        user_id,
+        crate::service::book_access::BookRole::Viewer,
+    )
+    .await?;
     Ok(book)
 }
 
