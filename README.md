@@ -21,6 +21,7 @@
 <p align="center">
   <a href="https://github.com/BaseOrange/Mrecord/releases"><img alt="Release" src="https://img.shields.io/github/v/release/BaseOrange/Mrecord?style=for-the-badge"></a>
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/License-MIT-green?style=for-the-badge"></a>
+  <a href="https://github.com/deepseek-ai/deepseek-harness"><img alt="powered by dsh" width="121" height="20" src="https://img.shields.io/badge/powered_by-dsh-4D6BFE?style=flat-square&logo=deepseek&logoColor=white"></a>
 </p>
 
 
